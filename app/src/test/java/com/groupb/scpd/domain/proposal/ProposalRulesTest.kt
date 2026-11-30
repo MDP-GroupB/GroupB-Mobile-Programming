@@ -3,6 +3,7 @@ package com.groupb.scpd.domain.proposal
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import org.junit.Assert.assertTrue
 
 class ProposalRulesTest {
 
@@ -79,5 +80,12 @@ class ProposalRulesTest {
     }
     @Test fun `each problem knows its page`() =
         assertEquals(FormSection.SAFAS, ProposalProblem.MISSING_SAFAS_REASON.section)
+
+    @Test fun `every missing answer is reported at once`() {
+        val problems = ProposalRules.allProblems(ProposalDraft(), now)
+        assertTrue(ProposalProblem.MISSING_TITLE in problems)
+        assertTrue(ProposalProblem.MISSING_SAFAS in problems)
+        assertTrue(ProposalProblem.MISSING_DESCRIPTION in problems)
+    }
 
 }

@@ -131,4 +131,14 @@ class ProposalFormViewModelTest {
         vm.saveDraft()
         assertEquals(listOf(true, false), repo.firstSaves)
     }
+
+    @Test fun `fixing a highlighted answer removes its red mark`() = runTest {
+        val vm = newViewModel()
+        vm.start("robotics-club", null)
+        vm.submit()
+        assertTrue(ProposalProblem.MISSING_TITLE in vm.state.value.problems)
+        vm.edit { it.copy(title = "Intro to Robotics Workshop") }
+        assertFalse(ProposalProblem.MISSING_TITLE in vm.state.value.problems)
+        assertTrue(ProposalProblem.MISSING_VENUE in vm.state.value.problems)
+    }
 }

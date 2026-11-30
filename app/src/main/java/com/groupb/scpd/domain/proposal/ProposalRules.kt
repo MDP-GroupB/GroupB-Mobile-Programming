@@ -55,9 +55,9 @@ data class EventTimes(
 
 /** The pages of the proposal form, one per EPF section. More are added in later steps. */
 enum class FormSection(val title: String) {
-    SUMMARY("1.0 Summary of event proposal"),
-    SAFAS("1.1 Event SAFAS"),
-    OBJECTIVES("2.0 Objectives and 2.1 Description"),
+    SUMMARY("Summary of event proposal"),
+    SAFAS("Event SAFAS"),
+    OBJECTIVES("Objectives and Description"),
 }
 
 /** Each thing that can stop a submission: the page it is on, and the message the manager sees (C1). */
@@ -101,30 +101,44 @@ object ProposalRules {
     )
 
     /**
-     * Checks a proposal before it is submitted.
-     * Returns null when it is ready, or the first problem to show the manager.
-     * A draft can be saved without passing this check.
+     * Every problem in the proposal, in form order, so the screen can mark each question in red.
+     * An empty list means it is ready to submit. A draft can be saved without passing this check.
      */
-    fun problemBeforeSubmit(d: ProposalDraft, nowMillis: Long): ProposalProblem? = when {
-        d.title.isBlank() -> ProposalProblem.MISSING_TITLE
-        d.title.trim().length > TITLE_MAX -> ProposalProblem.TITLE_TOO_LONG
-        d.eventType == null -> ProposalProblem.MISSING_EVENT_TYPE
-        d.eventScale == null -> ProposalProblem.MISSING_EVENT_SCALE
-        d.targetAttendees == null || d.targetAttendees < 1 -> ProposalProblem.BAD_ATTENDEES
-        d.pricePerStudent == null || d.pricePerStudent < 0 -> ProposalProblem.BAD_PRICE
-        d.startMillis == null -> ProposalProblem.MISSING_START
-        d.startMillis <= nowMillis -> ProposalProblem.START_IN_PAST
-        d.endMillis == null -> ProposalProblem.MISSING_END
-        d.endMillis <= d.startMillis -> ProposalProblem.END_BEFORE_START
-        d.venue.isBlank() -> ProposalProblem.MISSING_VENUE
-        d.backupVenue1.isBlank() || d.backupVenue2.isBlank() -> ProposalProblem.MISSING_BACKUP_VENUES
-        d.requestedPoints == null || d.requestedPoints < 0 -> ProposalProblem.BAD_POINTS
-        d.hasSafas == null -> ProposalProblem.MISSING_SAFAS
-        d.hasSafas == false && d.safasReason.isBlank() -> ProposalProblem.MISSING_SAFAS_REASON
-        d.objectives.isBlank() -> ProposalProblem.MISSING_OBJECTIVES
-        wordCount(d.objectives) >= OBJECTIVES_WORD_LIMIT -> ProposalProblem.OBJECTIVES_TOO_LONG
-        d.description.isBlank() -> ProposalProblem.MISSING_DESCRIPTION
-        wordCount(d.description) >= DESCRIPTION_WORD_LIMIT -> ProposalProblem.DESCRIPTION_TOO_LONG
-        else -> null
+    fun allProblems(d: ProposalDraft, nowMillis: Long): List<ProposalProblem> = buildList {
+        when {
+            d.title.isBlank() -> add(ProposalProblem.MISSING_TITLE)
+            d.title.trim().length > TITLE_MAX -> add(ProposalProblem.TITLE_TOO_LONG)
+        }
+        if (d.eventType == null) add(ProposalProblem.MISSING_EVENT_TYPE)
+        if (d.eventScale == null) add(ProposalProblem.MISSING_EVENT_SCALE)
+        if (d.targetAttendees == null || d.targetAttendees < 1) add(ProposalProblem.BAD_ATTENDEES)
+        if (d.pricePerStudent == null || d.pricePerStudent < 0) add(ProposalProblem.BAD_PRICE)
+        when {
+            d.startMillis == null -> add(ProposalProblem.MISSING_START)
+            d.startMillis <= nowMillis -> add(ProposalProblem.START_IN_PAST)
+        }
+        when {
+            d.endMillis == null -> add(ProposalProblem.MISSING_END)
+            d.startMillis != null && d.endMillis <= d.startMillis -> add(ProposalProblem.END_BEFORE_START)
+        }
+        if (d.venue.isBlank()) add(ProposalProblem.MISSING_VENUE)
+        if (d.backupVenue1.isBlank() || d.backupVenue2.isBlank()) add(ProposalProblem.MISSING_BACKUP_VENUES)
+        if (d.requestedPoints == null || d.requestedPoints < 0) add(ProposalProblem.BAD_POINTS)
+        when {
+            d.hasSafas == null -> add(ProposalProblem.MISSING_SAFAS)
+            d.hasSafas == false && d.safasReason.isBlank() -> add(ProposalProblem.MISSING_SAFAS_REASON)
+        }
+        when {
+            d.objectives.isBlank() -> add(ProposalProblem.MISSING_OBJECTIVES)
+            wordCount(d.objectives) >= OBJECTIVES_WORD_LIMIT -> add(ProposalProblem.OBJECTIVES_TOO_LONG)
+        }
+        when {
+            d.description.isBlank() -> add(ProposalProblem.MISSING_DESCRIPTION)
+            wordCount(d.description) >= DESCRIPTION_WORD_LIMIT -> add(ProposalProblem.DESCRIPTION_TOO_LONG)
+        }
     }
+
+    /** The first problem only, or null when the proposal is ready. */
+    fun problemBeforeSubmit(d: ProposalDraft, nowMillis: Long): ProposalProblem? =
+        allProblems(d, nowMillis).firstOrNull()
 }

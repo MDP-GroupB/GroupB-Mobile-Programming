@@ -27,10 +27,16 @@ data class ProposalFormUiState(
     val section: FormSection = FormSection.SUMMARY,   // the page being shown
     val loading: Boolean = true,
     val submitting: Boolean = false,
-    val problem: ProposalProblem? = null,              // shown on its page after Submit
+    val problems: List<ProposalProblem> = emptyList(), // questions marked in red after Submit
     val message: String? = null,                       // e.g. "Draft saved"
     val submitted: Boolean = false,
-)
+) {
+    /** The first problem: the page Submit jumps to. */
+    val problem: ProposalProblem? get() = problems.firstOrNull()
+
+    /** Pages that still have a question to fix, so their page number gets a red "!". */
+    val sectionsWithProblems: Set<FormSection> get() = problems.map { it.section }.toSet()
+}
 
 /** The proposal form (C1): one page per EPF section, autosaved on the phone, then saved or submitted. */
 class ProposalFormViewModel(
@@ -45,7 +51,8 @@ class ProposalFormViewModel(
 
     private var started = false
     private var clubId = ""
-    private var firstSave = true   // the first save also records owner and creation time
+    private var firstSave = true          // the first save also records owner and creation time
+    private var submitAttempted = false   // red marks only appear after the first Submit
 
     /** Opens a new proposal (proposalId = null) or continues an existing one. */
     fun start(clubId: String, proposalId: String?) {
@@ -65,7 +72,15 @@ class ProposalFormViewModel(
 
     /** Called for every answer the manager types or picks. Also autosaves on the phone (Storage lecture). */
     fun edit(change: (ProposalDraft) -> ProposalDraft) {
-        _state.update { it.copy(draft = change(it.draft), problem = null, message = null) }
+        _state.update {
+            val updated = change(it.draft)
+            it.copy(
+                draft = updated,
+                // After a Submit attempt, check again as the manager types, so each red mark goes once fixed.
+                problems = if (submitAttempted) ProposalRules.allProblems(updated, now()) else emptyList(),
+                message = null,
+            )
+        }
         val current = _state.value
         if (current.proposalId.isEmpty()) return
         viewModelScope.launch { draftStore.save(current.proposalId, current.draft) }
@@ -98,17 +113,18 @@ class ProposalFormViewModel(
         }
     }
 
-    /** Checks the answers, then sends the proposal for approval. */
+    /** Checks every answer; marks the problems in red, or sends the proposal for approval. */
     fun submit() {
         val current = _state.value
         if (current.loading || current.submitting) return   // stops double taps
-        val problem = ProposalRules.problemBeforeSubmit(current.draft, now())
-        if (problem != null) {
-            // Jump to the page with the problem and show why.
-            _state.update { it.copy(problem = problem, section = problem.section, message = null) }
+        submitAttempted = true
+        val problems = ProposalRules.allProblems(current.draft, now())
+        if (problems.isNotEmpty()) {
+            // Mark every problem and jump to the page of the first one.
+            _state.update { it.copy(problems = problems, section = problems.first().section, message = null) }
             return
         }
-        _state.update { it.copy(submitting = true, problem = null, message = null) }
+        _state.update { it.copy(submitting = true, problems = emptyList(), message = null) }
         viewModelScope.launch {
             try {
                 repository.submit(current.proposalId, current.draft, owner(), firstSave)
