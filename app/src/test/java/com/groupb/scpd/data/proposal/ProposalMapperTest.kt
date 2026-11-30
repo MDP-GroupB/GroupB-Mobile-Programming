@@ -3,6 +3,7 @@ package com.groupb.scpd.data.proposal
 import com.groupb.scpd.domain.proposal.EventScale
 import com.groupb.scpd.domain.proposal.EventType
 import com.groupb.scpd.domain.proposal.ProposalDraft
+import com.groupb.scpd.domain.proposal.ProposalStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -55,8 +56,20 @@ class ProposalMapperTest {
     }
 
     @Test fun `saved fields turn back into the same form`() =
-        assertEquals(draft, ProposalMapper.toDraft(ProposalMapper.formFields(draft)))
+        assertEquals(draft, ProposalMapper.toDraft
+            (ProposalMapper.formFields(draft)))
 
     @Test fun `creation fields start with no bookings`() =
-        assertEquals(0, ProposalMapper.creationFields("robotics-club", "Robotics Club", "uid1")["bookedCount"])
+        assertEquals(0, ProposalMapper.creationFields
+            ("robotics-club", "Robotics Club", "uid1")["bookedCount"])
+
+    @Test fun `a saved event becomes a list row with status, reason and points`() {
+        val row = ProposalMapper.toSummary(
+            "event1",
+            mapOf("title" to "Intro to Robotics Workshop", "status" to "rejected", "reviewNote" to "Venue too small.", "points" to 2L),
+        )
+        assertEquals(ProposalStatus.REJECTED, row.status)
+        assertEquals("Venue too small.", row.reviewNote)
+        assertEquals(2, row.points)
+    }
 }

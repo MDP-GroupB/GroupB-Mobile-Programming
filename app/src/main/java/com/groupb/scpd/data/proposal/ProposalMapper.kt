@@ -3,7 +3,10 @@ package com.groupb.scpd.data.proposal
 import com.groupb.scpd.domain.proposal.EventScale
 import com.groupb.scpd.domain.proposal.EventType
 import com.groupb.scpd.domain.proposal.ProposalDraft
+import com.groupb.scpd.domain.proposal.ProposalList
 import com.groupb.scpd.domain.proposal.ProposalRules
+import com.groupb.scpd.domain.proposal.ProposalStatus
+import com.groupb.scpd.domain.proposal.ProposalSummary
 import java.util.Date
 
 /**
@@ -66,4 +69,15 @@ object ProposalMapper {
             requestedPoints = (data["requestedPoints"] as? Number)?.toInt(),
         )
     }
+
+    /** Turns a saved event into one row of the Manage events list (C2). */
+    fun toSummary(id: String, data: Map<String, Any?>): ProposalSummary = ProposalSummary(
+        id = id,
+        title = (data["title"] as? String).orEmpty().ifBlank { ProposalList.UNTITLED },
+        status = ProposalStatus.fromCode(data["status"] as? String),
+        startMillis = (data["startTime"] as? Date)?.time,
+        reviewNote = data["reviewNote"] as? String,
+        points = (data["points"] as? Number)?.toInt(),
+        requestedPoints = (data["requestedPoints"] as? Number)?.toInt(),
+    )
 }

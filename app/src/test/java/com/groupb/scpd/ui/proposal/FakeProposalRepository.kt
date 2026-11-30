@@ -3,6 +3,9 @@ package com.groupb.scpd.ui.proposal
 import com.groupb.scpd.data.proposal.ProposalOwner
 import com.groupb.scpd.data.proposal.ProposalRepository
 import com.groupb.scpd.domain.proposal.ProposalDraft
+import com.groupb.scpd.domain.proposal.ProposalSummary
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.IOException
 
 /** In-memory ProposalRepository for tests: no Firebase, no internet. */
@@ -11,6 +14,7 @@ class FakeProposalRepository : ProposalRepository {
     val saved = mutableMapOf<String, ProposalDraft>()     // what was saved, by id
     val firstSaves = mutableListOf<Boolean>()             // the firstSave flag of each save
     val submitted = mutableListOf<String>()               // ids that were submitted
+    val clubList = MutableStateFlow<List<ProposalSummary>>(emptyList())   // the "live" list; tests change it
     private var nextId = 0
 
     override fun newProposalId() = "proposal${++nextId}"
@@ -33,4 +37,6 @@ class FakeProposalRepository : ProposalRepository {
     }
 
     override suspend fun load(id: String): ProposalDraft? = saved[id]
+
+    override fun clubProposals(clubId: String): Flow<List<ProposalSummary>> = clubList
 }
