@@ -46,7 +46,7 @@ These are throwaway test accounts in our Firebase project. Do not reuse these pa
 
 ## Releases
 
-- [Final release — 1 Dec 2026](docs/releases/release-3.md): what works, how to test it, known limits
+- [Final release — 7 Dec 2026](docs/releases/release-3.md): what works, how to test it, known limits
 - [Release 2 — 24 Nov 2026](docs/releases/release-2.md): test data, what works and what's coming
 
 ## Project Documentation
