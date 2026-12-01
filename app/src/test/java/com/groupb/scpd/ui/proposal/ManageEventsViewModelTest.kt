@@ -52,4 +52,24 @@ class ManageEventsViewModelTest {
         repo.clubList.value = listOf(pending.copy(status = ProposalStatus.APPROVED, points = 2))
         assertEquals(ProposalStatus.APPROVED, vm.state.value.proposals.single().status)
     }
+
+    // New: deleting a draft that only exists on this phone.
+    @Test fun `deleting a phone-only draft removes it from the list`() = runTest {
+        store.save("p9", ProposalDraft(title = "Arduino Night"))
+        val vm = ManageEventsViewModel(repo, store)
+        vm.start("robotics-club")
+        vm.deleteDraft(vm.state.value.proposals.single())
+        assertTrue(vm.state.value.proposals.isEmpty())
+        assertTrue(repo.deleted.isEmpty())   // it was never online, so Firestore is not asked
+    }
+
+    // New: deleting a draft that was saved online.
+    @Test fun `deleting an online draft also deletes it in Firestore`() = runTest {
+        repo.clubList.value = listOf(ProposalSummary("e2", "Drone Workshop", ProposalStatus.DRAFT))
+        val vm = ManageEventsViewModel(repo, store)
+        vm.start("robotics-club")
+        vm.deleteDraft(vm.state.value.proposals.single())
+        assertEquals(listOf("e2"), repo.deleted)
+        assertTrue(vm.state.value.proposals.isEmpty())
+    }
 }

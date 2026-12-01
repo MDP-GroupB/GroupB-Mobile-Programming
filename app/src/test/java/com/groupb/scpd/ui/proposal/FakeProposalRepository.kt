@@ -15,6 +15,7 @@ class FakeProposalRepository : ProposalRepository {
     val firstSaves = mutableListOf<Boolean>()             // the firstSave flag of each save
     val submitted = mutableListOf<String>()               // ids that were submitted
     val clubList = MutableStateFlow<List<ProposalSummary>>(emptyList())   // the "live" list; tests change it
+    val deleted = mutableListOf<String>()   // ids whose online draft was deleted
     private var nextId = 0
 
     override fun newProposalId() = "proposal${++nextId}"
@@ -39,4 +40,9 @@ class FakeProposalRepository : ProposalRepository {
     override suspend fun load(id: String): ProposalDraft? = saved[id]
 
     override fun clubProposals(clubId: String): Flow<List<ProposalSummary>> = clubList
+    
+    override fun deleteDraft(id: String) {
+        deleted += id
+        clubList.value = clubList.value.filterNot { it.id == id }
+    }
 }

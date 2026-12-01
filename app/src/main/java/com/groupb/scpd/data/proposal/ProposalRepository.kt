@@ -37,6 +37,8 @@ interface ProposalRepository {
 
     /** The club's proposals, updated live (e.g. when Admin approves). Works offline from the phone's copy. */
     fun clubProposals(clubId: String): Flow<List<ProposalSummary>>
+    /** Deletes a draft saved online. Works offline: Firestore deletes it when the connection returns. */
+    fun deleteDraft(id: String)
 }
 
 class FirestoreProposalRepository(
@@ -105,6 +107,11 @@ class FirestoreProposalRepository(
             trySend(rows)
         }
         awaitClose { registration.remove() }   // stop listening when the screen closes
+    }
+
+    override fun deleteDraft(id: String) {
+        // Not awaited, like saveDraft, so it also works offline. The rules only allow deleting drafts.
+        events.document(id).delete()
     }
 
     /** Firestore gives back Timestamp; the mapper expects Date. */

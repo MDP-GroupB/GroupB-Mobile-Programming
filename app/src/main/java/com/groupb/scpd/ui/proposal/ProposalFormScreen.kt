@@ -4,10 +4,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -117,10 +119,15 @@ fun ProposalFormScreen(
         }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            OutlinedButton(onClick = onBack, enabled = index > 0) { Text("Back") }
+            // "Previous" moves between pages. To leave the form, use "← Manage events" at the top.
+            if (index > 0) {
+                OutlinedButton(onClick = onBack) { Text("← Previous") }
+            } else {
+                Spacer(Modifier.width(1.dp))   // keeps Save draft and Next in place on page 1
+            }
             OutlinedButton(onClick = onSaveDraft, enabled = !state.submitting) { Text("Save draft") }
             if (index < sections.lastIndex) {
-                Button(onClick = onNext) { Text("Next") }
+                Button(onClick = onNext) { Text("Next →") }
             } else {
                 Button(onClick = onSubmit, enabled = !state.submitting) {
                     Text(if (state.submitting) "Submitting…" else "Submit")

@@ -10,6 +10,7 @@ import com.groupb.scpd.data.proposal.ProposalDraftStore
 import com.groupb.scpd.data.proposal.ProposalRepository
 import com.groupb.scpd.domain.proposal.ProposalDraft
 import com.groupb.scpd.domain.proposal.ProposalList
+import com.groupb.scpd.domain.proposal.ProposalStatus
 import com.groupb.scpd.domain.proposal.ProposalSummary
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,12 +38,14 @@ class ManageEventsViewModel(
     val state: StateFlow<ManageEventsUiState> = _state.asStateFlow()
 
     private var listening: Job? = null
+    private var clubId = ""
 
     /**
      * Starts the live list. Called each time the screen is shown,
-     * so a form the manager just left on this phone appears straight away.
+     * so the form the manager just left on this phone appears straight away.
      */
     fun start(clubId: String) {
+        this.clubId = clubId
         listening?.cancel()
         listening = viewModelScope.launch {
             repository.clubProposals(clubId)
@@ -54,6 +57,16 @@ class ManageEventsViewModel(
                         it.copy(loading = false, proposals = ProposalList.build(online, draftsOnPhone()), message = null)
                     }
                 }
+        }
+    }
+
+    /** Deletes a draft: the copy on this phone and, if it was saved online, the Firestore copy. */
+    fun deleteDraft(proposal: ProposalSummary) {
+        if (proposal.status != ProposalStatus.DRAFT) return   // only drafts can be deleted
+        viewModelScope.launch {
+            draftStore.clear(proposal.id)
+            if (!proposal.onThisPhoneOnly) repository.deleteDraft(proposal.id)
+            start(clubId)   // rebuild the list, so a phone-only draft disappears too
         }
     }
 
