@@ -149,11 +149,17 @@ service cloud.firestore {
                 && request.resource.data.userId == uid;
             }
 
-            // Team (C3): only the manager of this event's club may add or remove members.
-            match /team/{email} {
-              allow read: if signedIn();
-              allow write: if isManagerOf(get(/databases/$(database)/documents/events/$(eventId)).data.clubId);
-            }
+            // Team (C3): only the manager of this event's club may add, change or remove members.
+                        // The document ID is the member's lowercase email; every member can scan.
+                        match /team/{email} {
+                          allow read: if signedIn();
+                          allow create, update: if isManagerOf(get(/databases/$(database)/documents/events/$(eventId)).data.clubId)
+                            && email == email.lower()
+                            && request.resource.data.keys().hasOnly(['name', 'maskedId', 'canScan', 'canReview', 'addedBy', 'addedAt'])
+                            && request.resource.data.canScan == true
+                            && request.resource.data.canReview is bool;
+                          allow delete: if isManagerOf(get(/databases/$(database)/documents/events/$(eventId)).data.clubId);
+                        }
 
             // Attendance (Area D): only a member of this event's team may create a record.
             // Students can never write their own attendance (Part 1: no checking in from home).
