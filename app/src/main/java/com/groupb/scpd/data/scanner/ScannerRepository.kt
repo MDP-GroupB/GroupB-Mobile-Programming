@@ -8,7 +8,11 @@ import com.groupb.scpd.data.local.CachedBookingEntity
 import com.groupb.scpd.data.local.CachedEventEntity
 import com.groupb.scpd.data.local.PendingAttendanceEntity
 import com.groupb.scpd.data.local.ScannerDao
+import com.groupb.scpd.domain.checkin.CachedBookingForCheck
+import com.groupb.scpd.domain.checkin.CachedEvent
+import com.groupb.scpd.domain.checkin.PendingAttendance
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import java.io.IOException
 
@@ -19,14 +23,14 @@ interface ScannerRepository {
     /** Observes how many bookings are currently cached offline in Room for [eventId]. */
     fun observeCachedBookingCount(eventId: String): Flow<Int>
 
-    suspend fun getCachedEvent(eventId: String): CachedEventEntity?
-    suspend fun getCachedBookings(eventId: String): List<CachedBookingEntity>
+    suspend fun getCachedEvent(eventId: String): CachedEvent?
+    suspend fun getCachedBookings(eventId: String): List<CachedBookingForCheck>
     suspend fun getRecordedUserIds(eventId: String): Set<String>
 
     /** Saves a verified scan to Room. Returns true if inserted, false if already recorded. */
-    suspend fun savePendingAttendance(record: PendingAttendanceEntity): Boolean
+    suspend fun savePendingAttendance(record: PendingAttendance): Boolean
 
-    fun observePendingAttendance(eventId: String): Flow<List<PendingAttendanceEntity>>
+    fun observePendingAttendance(eventId: String): Flow<List<PendingAttendance>>
     fun currentScannerUid(): String
 }
 
@@ -104,20 +108,21 @@ class FirestoreScannerRepository(
     override fun observeCachedBookingCount(eventId: String): Flow<Int> =
         scannerDao.observeBookingCountForEvent(eventId.trim())
 
-    override suspend fun getCachedEvent(eventId: String): CachedEventEntity? =
-        scannerDao.getEvent(eventId.trim())
+    override suspend fun getCachedEvent(eventId: String): CachedEvent? =
+        scannerDao.getEvent(eventId.trim())?.toDomain()
 
-    override suspend fun getCachedBookings(eventId: String): List<CachedBookingEntity> =
-        scannerDao.getBookingsForEvent(eventId.trim())
+    override suspend fun getCachedBookings(eventId: String): List<CachedBookingForCheck> =
+        scannerDao.getBookingsForEvent(eventId.trim()).map { it.toDomainCheckModel() }
 
     override suspend fun getRecordedUserIds(eventId: String): Set<String> =
         scannerDao.getRecordedUserIdsForEvent(eventId.trim()).toSet()
 
-    override suspend fun savePendingAttendance(record: PendingAttendanceEntity): Boolean =
-        scannerDao.insertPendingAttendance(record) != -1L
+    override suspend fun savePendingAttendance(record: PendingAttendance): Boolean =
+        scannerDao.insertPendingAttendance(PendingAttendanceEntity.fromDomain(record)) != -1L
 
-    override fun observePendingAttendance(eventId: String): Flow<List<PendingAttendanceEntity>> =
+    override fun observePendingAttendance(eventId: String): Flow<List<PendingAttendance>> =
         scannerDao.observePendingAttendanceForEvent(eventId.trim())
+            .map { rows -> rows.map { it.toDomain() } }
 
     override fun currentScannerUid(): String = auth.currentUser?.uid.orEmpty()
 }

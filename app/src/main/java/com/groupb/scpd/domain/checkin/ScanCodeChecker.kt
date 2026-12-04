@@ -1,6 +1,6 @@
 package com.groupb.scpd.domain.checkin
 
-import com.groupb.scpd.domain.pass.CodeGenerator
+import com.groupb.scpd.domain.common.Hashing
 
 /**
  * representation of a downloaded booking row needed by the checker.
@@ -103,5 +103,5 @@ object ScanCodeChecker {
         )
     }
 
-    fun sha256Hex(input: String): String = CodeGenerator.sha256(input)
+    fun sha256Hex(input: String): String = Hashing.sha256Hex(input)
 }

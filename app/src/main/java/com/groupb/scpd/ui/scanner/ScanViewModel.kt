@@ -7,8 +7,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.groupb.scpd.ScpdApp
-import com.groupb.scpd.data.local.PendingAttendanceEntity
 import com.groupb.scpd.data.scanner.ScannerRepository
+import com.groupb.scpd.domain.checkin.PendingAttendance
 import com.groupb.scpd.domain.checkin.ScanCodeChecker
 import com.groupb.scpd.domain.checkin.ScanResult
 import kotlinx.coroutines.CancellationException
@@ -25,7 +25,7 @@ data class ScanUiState(
     val isVerifying: Boolean = false,
     val lastResult: ScanResult? = null,
     val errorMessage: String? = null,
-    val recentScans: List<PendingAttendanceEntity> = emptyList()
+    val recentScans: List<PendingAttendance> = emptyList()
 )
 
 class ScanViewModel(
@@ -76,7 +76,7 @@ class ScanViewModel(
                 }
 
                 val bookingsMap = repository.getCachedBookings(eventId)
-                    .associate { it.userId to it.toDomainCheckModel() }
+                    .associateBy { it.userId }
                 val alreadyScanned = repository.getRecordedUserIds(eventId)
                 val nowMillis = clockMillis()
 
@@ -91,7 +91,7 @@ class ScanViewModel(
 
                 val finalResult = if (result is ScanResult.Valid) {
                     val inserted = repository.savePendingAttendance(
-                        PendingAttendanceEntity(
+                        PendingAttendance(
                             eventId = eventId,
                             userId = result.userId,
                             studentName = result.studentName,

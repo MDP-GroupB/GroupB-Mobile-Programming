@@ -1,6 +1,7 @@
 package com.groupb.scpd.data.local
 
 import androidx.room.Entity
+import com.groupb.scpd.domain.checkin.PendingAttendance
 
 /**
  * Local Room outbox table holding attendance records scanned offline,
@@ -15,14 +16,51 @@ data class PendingAttendanceEntity(
     val userId: String,
     val studentName: String,
     val maskedId: String,
-    val method: String,          // "qr" or "manual"
-    val slot: Int?,              // 0..119 for "qr", null for "manual"
-    val code: String?,           // 64-char hex code for "qr", null for "manual"
+    val method: String,
+    val slot: Int?,
+    val code: String?,
     val scannedAtMillis: Long,
     val scannedByUid: String,
     val points: Int,
     val eventEndMillis: Long,
     val reason: String? = null,
     val idCheckMethod: String? = null,
-    val syncState: String = "PENDING" // "PENDING", "VALIDATED", "DUPLICATE", "REJECTED"
-)
+    val syncState: String = "PENDING"
+) {
+    fun toDomain(): PendingAttendance = PendingAttendance(
+        eventId = eventId,
+        userId = userId,
+        studentName = studentName,
+        maskedId = maskedId,
+        method = method,
+        slot = slot,
+        code = code,
+        scannedAtMillis = scannedAtMillis,
+        scannedByUid = scannedByUid,
+        points = points,
+        eventEndMillis = eventEndMillis,
+        reason = reason,
+        idCheckMethod = idCheckMethod,
+        syncState = syncState
+    )
+
+    companion object {
+        fun fromDomain(record: PendingAttendance): PendingAttendanceEntity =
+            PendingAttendanceEntity(
+                eventId = record.eventId,
+                userId = record.userId,
+                studentName = record.studentName,
+                maskedId = record.maskedId,
+                method = record.method,
+                slot = record.slot,
+                code = record.code,
+                scannedAtMillis = record.scannedAtMillis,
+                scannedByUid = record.scannedByUid,
+                points = record.points,
+                eventEndMillis = record.eventEndMillis,
+                reason = record.reason,
+                idCheckMethod = record.idCheckMethod,
+                syncState = record.syncState
+            )
+    }
+}

@@ -1,9 +1,9 @@
 package com.groupb.scpd.ui.scanner
 
-import com.groupb.scpd.data.local.CachedBookingEntity
-import com.groupb.scpd.data.local.CachedEventEntity
-import com.groupb.scpd.data.local.PendingAttendanceEntity
 import com.groupb.scpd.data.scanner.ScannerRepository
+import com.groupb.scpd.domain.checkin.CachedBookingForCheck
+import com.groupb.scpd.domain.checkin.CachedEvent
+import com.groupb.scpd.domain.checkin.PendingAttendance
 import com.groupb.scpd.testutil.MainDispatcherRule
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,11 +30,11 @@ private class FakeScannerRepository : ScannerRepository {
         return counts.getOrPut(eventId) { MutableStateFlow(0) }
     }
 
-    override suspend fun getCachedEvent(eventId: String): CachedEventEntity? = null
-    override suspend fun getCachedBookings(eventId: String): List<CachedBookingEntity> = emptyList()
+    override suspend fun getCachedEvent(eventId: String): CachedEvent? = null
+    override suspend fun getCachedBookings(eventId: String): List<CachedBookingForCheck> = emptyList()
     override suspend fun getRecordedUserIds(eventId: String): Set<String> = emptySet()
-    override suspend fun savePendingAttendance(record: PendingAttendanceEntity): Boolean = true
-    override fun observePendingAttendance(eventId: String): Flow<List<PendingAttendanceEntity>> =
+    override suspend fun savePendingAttendance(record: PendingAttendance): Boolean = true
+    override fun observePendingAttendance(eventId: String): Flow<List<PendingAttendance>> =
         MutableStateFlow(emptyList())
     override fun currentScannerUid(): String = ""
 }

@@ -1,10 +1,10 @@
 package com.groupb.scpd.ui.scanner
 
-import com.groupb.scpd.data.local.CachedBookingEntity
-import com.groupb.scpd.data.local.CachedEventEntity
-import com.groupb.scpd.data.local.PendingAttendanceEntity
 import com.groupb.scpd.data.scanner.ScannerRepository
+import com.groupb.scpd.domain.checkin.CachedBookingForCheck
+import com.groupb.scpd.domain.checkin.CachedEvent
 import com.groupb.scpd.domain.checkin.CheckInWindow
+import com.groupb.scpd.domain.checkin.PendingAttendance
 import com.groupb.scpd.domain.checkin.ScanResult
 import com.groupb.scpd.domain.pass.CodeGenerator
 import com.groupb.scpd.testutil.MainDispatcherRule
@@ -17,18 +17,18 @@ import org.junit.Rule
 import org.junit.Test
 
 private class FakeScanRepository : ScannerRepository {
-    var cachedEvent: CachedEventEntity? = null
-    val bookings = mutableListOf<CachedBookingEntity>()
-    val savedAttendance = MutableStateFlow<List<PendingAttendanceEntity>>(emptyList())
+    var cachedEvent: CachedEvent? = null
+    val bookings = mutableListOf<CachedBookingForCheck>()
+    val savedAttendance = MutableStateFlow<List<PendingAttendance>>(emptyList())
 
     override suspend fun downloadAndCacheBookings(eventId: String): Int = bookings.size
     override fun observeCachedBookingCount(eventId: String): Flow<Int> = MutableStateFlow(bookings.size)
-    override suspend fun getCachedEvent(eventId: String): CachedEventEntity? = cachedEvent
-    override suspend fun getCachedBookings(eventId: String): List<CachedBookingEntity> = bookings
+    override suspend fun getCachedEvent(eventId: String): CachedEvent? = cachedEvent
+    override suspend fun getCachedBookings(eventId: String): List<CachedBookingForCheck> = bookings
     override suspend fun getRecordedUserIds(eventId: String): Set<String> =
         savedAttendance.value.map { it.userId }.toSet()
 
-    override suspend fun savePendingAttendance(record: PendingAttendanceEntity): Boolean {
+    override suspend fun savePendingAttendance(record: PendingAttendance): Boolean {
         if (savedAttendance.value.any { it.eventId == record.eventId && it.userId == record.userId }) {
             return false
         }
@@ -36,7 +36,7 @@ private class FakeScanRepository : ScannerRepository {
         return true
     }
 
-    override fun observePendingAttendance(eventId: String): Flow<List<PendingAttendanceEntity>> = savedAttendance
+    override fun observePendingAttendance(eventId: String): Flow<List<PendingAttendance>> = savedAttendance
     override fun currentScannerUid(): String = "committee_uid_1"
 }
 
@@ -54,7 +54,7 @@ class ScanViewModelTest {
     private fun setupRepo(): FakeScanRepository {
         val hashes = CodeGenerator.generateSlotHashes(secretSeed, eventId, studentUid)
         return FakeScanRepository().apply {
-            cachedEvent = CachedEventEntity(
+            cachedEvent = CachedEvent(
                 eventId = eventId,
                 title = "AI Workshop",
                 startTimeMillis = eventStartMillis,
@@ -62,12 +62,11 @@ class ScanViewModelTest {
                 points = 2,
                 updatedAtMillis = checkinOpensMillis
             )
-            bookings += CachedBookingEntity.fromFirestoreBooking(
+            bookings += CachedBookingForCheck(
                 eventId = eventId,
                 userId = studentUid,
                 studentName = "Ali Ahmad",
                 maskedId = "202***89",
-                status = "confirmed",
                 slotHashes = hashes
             )
         }
