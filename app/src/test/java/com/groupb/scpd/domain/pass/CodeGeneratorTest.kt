@@ -1,40 +1,68 @@
 package com.groupb.scpd.domain.pass
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CodeGeneratorTest {
 
     @Test
-    fun testGenerateSlotHashesSize() {
-        val secretSeed = "my_secure_device_seed_123"
-        val eventId = "event_001"
-        val uid = "user_abc_123"
+    fun `generateSlotHashes produces 120 hashes matching individual slot codes`() {
+        val seed = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        val eventId = "evt_ai_talk"
+        val uid = "student_001"
 
-        val hashes = CodeGenerator.generateSlotHashes(secretSeed, eventId, uid)
-
-        // Verify whether exactly 120 time slots have been generated and hashed
+        val hashes = CodeGenerator.generateSlotHashes(seed, eventId, uid)
         assertEquals(120, hashes.size)
 
-        // Verify whether each hash is a 64-bit hexadecimal string
-        for (hash in hashes) {
-            assertNotNull(hash)
-            assertEquals(64, hash.length)
-        }
+        val slot0Code = CodeGenerator.generateSlotCode(seed, eventId, uid, 0)
+        assertEquals(CodeGenerator.sha256(slot0Code), hashes[0])
+
+        val slot119Code = CodeGenerator.generateSlotCode(seed, eventId, uid, 119)
+        assertEquals(CodeGenerator.sha256(slot119Code), hashes[119])
     }
 
     @Test
-    fun testGenerateSlotCodeAndPayload() {
-        val secretSeed = "my_secure_device_seed_123"
-        val eventId = "event_001"
-        val uid = "user_abc_123"
-        val slot = 5
+    fun `different slots or seeds produce different codes`() {
+        val eventId = "evt_ai_talk"
+        val uid = "student_001"
+        val seedA = PassSeedManager.generateNewSeed()
+        val seedB = PassSeedManager.generateNewSeed()
 
-        val code = CodeGenerator.generateSlotCode(secretSeed, eventId, uid, slot)
-        assertEquals(64, code.length)
+        assertNotEquals(seedA, seedB)
+        assertEquals(64, seedA.length)
 
-        val payload = CodeGenerator.buildQrPayload(secretSeed, eventId, uid, slot)
-        assertEquals("$eventId|$uid|$slot|$code", payload)
+        val codeSlot0 = CodeGenerator.generateSlotCode(seedA, eventId, uid, 0)
+        val codeSlot1 = CodeGenerator.generateSlotCode(seedA, eventId, uid, 1)
+        assertNotEquals(codeSlot0, codeSlot1)
+
+        val codeOtherSeed = CodeGenerator.generateSlotCode(seedB, eventId, uid, 0)
+        assertNotEquals(codeSlot0, codeOtherSeed)
+    }
+
+    @Test
+    fun `buildQrPayload formats as eventId pipe uid pipe slot pipe code`() {
+        val seed = "test_seed_123"
+        val payload = CodeGenerator.buildQrPayload(seed, "evt1", "uid1", 5)
+        val parts = payload.split("|")
+
+        assertEquals(4, parts.size)
+        assertEquals("evt1", parts[0])
+        assertEquals("uid1", parts[1])
+        assertEquals("5", parts[2])
+        assertEquals(64, parts[3].length)
+    }
+
+    @Test
+    fun `slot calculation aligns to T-10 check-in window and 20s intervals`() {
+        val eventStart = 1_000_000_000L
+        val opensAt = PassSeedManager.checkinOpensMillis(eventStart) // T - 10 mins
+
+        assertEquals(0, PassSeedManager.calculateSlot(opensAt, eventStart))
+        assertEquals(0, PassSeedManager.calculateSlot(opensAt + 19_999L, eventStart))
+        assertEquals(1, PassSeedManager.calculateSlot(opensAt + 20_000L, eventStart))
+        assertEquals(119, PassSeedManager.calculateSlot(opensAt + 200 * 20_000L, eventStart))
+        assertTrue(PassSeedManager.remainingSecondsInSlot(opensAt + 5_000L, eventStart) in 1..20)
     }
 }

@@ -1,4 +1,6 @@
 package com.groupb.scpd.navigation
+import com.groupb.scpd.ui.pass.PointsAndStatusScreen
+import com.groupb.scpd.ui.pass.ReviewerScreen
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -84,7 +86,13 @@ fun AppNavHost(
                     },
                     onSignOut = {
                         signInViewModel.signOut()
-                    }
+                    },
+                    onPoints = {
+                        navController.navigate(Routes.POINTS)
+                    },
+                    onReviewer = {
+                        navController.navigate(Routes.REVIEWER)
+                    },
                 )
             }
         }
@@ -111,6 +119,14 @@ fun AppNavHost(
 
         composable(Routes.PASS) {
             PassScreen()
+        }
+
+        composable(Routes.POINTS) {
+            PointsAndStatusScreen()
+        }
+
+        composable(Routes.REVIEWER) {
+            ReviewerScreen()
         }
     }
 }
