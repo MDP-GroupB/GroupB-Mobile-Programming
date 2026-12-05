@@ -1,13 +1,15 @@
 package com.groupb.scpd.data.booking
 
-import com.google.firebase.firestore.FieldValue
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
 
 class FirebaseBookingRepository(
-    private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
-    private val auth: FirebaseAuth = FirebaseAuth.getInstance()
+    private val db: FirebaseFirestore =
+        FirebaseFirestore.getInstance(),
+    private val auth: FirebaseAuth =
+        FirebaseAuth.getInstance()
 ) : BookingRepository {
 
     override suspend fun bookEvent(
@@ -15,6 +17,7 @@ class FirebaseBookingRepository(
         studentName: String,
         maskedId: String
     ): Result<Unit> {
+
         val uid = auth.currentUser?.uid
             ?: return Result.failure(
                 IllegalStateException("Please sign in first")
@@ -27,16 +30,25 @@ class FirebaseBookingRepository(
         }
 
         return try {
-            val eventRef = db.collection("events").document(eventId)
-            val bookingRef = eventRef.collection("bookings").document(uid)
-            val scheduleRef = db.collection("bookingSchedules")
+
+            val eventRef = db.collection("events")
+                .document(eventId)
+
+            val bookingRef = eventRef
+                .collection("bookings")
+                .document(uid)
+
+            val scheduleRef = db
+                .collection("bookingSchedules")
                 .document(uid)
 
             db.runTransaction { transaction ->
+
                 // Read all documents before writing.
                 val eventDoc = transaction.get(eventRef)
                 val bookingDoc = transaction.get(bookingRef)
                 val scheduleDoc = transaction.get(scheduleRef)
+
                 check(eventDoc.exists()) {
                     "Event not found"
                 }
@@ -55,8 +67,11 @@ class FirebaseBookingRepository(
                 val bookedCount = eventDoc.getLong("bookedCount")
                     ?: error("Missing booking count")
 
-                check(capacity > 0 && bookedCount >= 0 &&
-                        bookedCount < capacity) {
+                check(
+                    capacity > 0 &&
+                            bookedCount >= 0 &&
+                            bookedCount < capacity
+                ) {
                     "This event is fully booked"
                 }
 
@@ -75,10 +90,18 @@ class FirebaseBookingRepository(
                 val end = eventDoc.getTimestamp("endTime")
                     ?: error("Missing event end time")
 
-
-                val schedule = scheduleDoc.toObject(
-                    BookingSchedule::class.java
-                ) ?: error("Booking schedule not initialized")
+                // Create an empty schedule for first-time users.
+                // Existing users retain their stored schedule.
+                val schedule = if (scheduleDoc.exists()) {
+                    scheduleDoc.toObject(
+                        BookingSchedule::class.java
+                    ) ?: error("Invalid booking schedule data")
+                } else {
+                    BookingSchedule(
+                        userId = uid,
+                        confirmedEvents = emptyList()
+                    )
+                }
 
                 check(schedule.userId == uid) {
                     "Invalid booking schedule owner"
@@ -91,19 +114,23 @@ class FirebaseBookingRepository(
                     "Invalid event time"
                 }
 
-                val hasConflict = schedule.confirmedEvents.any { booked ->
-                    startMillis < booked.endTimeMillis &&
-                            booked.startTimeMillis < endMillis
-                }
+                val hasConflict =
+                    schedule.confirmedEvents.any { booked ->
+                        startMillis < booked.endTimeMillis &&
+                                booked.startTimeMillis < endMillis
+                    }
 
                 check(!hasConflict) {
                     "You already have a booking at this time"
                 }
+
                 val bookingData = mapOf(
                     "userId" to uid,
                     "studentName" to studentName,
                     "maskedId" to maskedId,
-                    "eventTitle" to (eventDoc.getString("title") ?: ""),
+                    "eventTitle" to (
+                            eventDoc.getString("title") ?: ""
+                            ),
                     "eventStart" to start,
                     "eventEnd" to end,
                     "status" to "confirmed",
@@ -112,17 +139,27 @@ class FirebaseBookingRepository(
                     "slotHashes" to emptyList<String>()
                 )
 
-                // Both writes are part of one atomic transaction.
-
+                // Append the event to the student's schedule.
                 val updatedSchedule = schedule.copy(
-                    confirmedEvents = schedule.confirmedEvents + ScheduledEvent(
-                        eventId = eventId,
-                        startTimeMillis = startMillis,
-                        endTimeMillis = endMillis
-                    )
+                    confirmedEvents =
+                        schedule.confirmedEvents + ScheduledEvent(
+                            eventId = eventId,
+                            startTimeMillis = startMillis,
+                            endTimeMillis = endMillis
+                        )
                 )
-                transaction.set(bookingRef, bookingData)
-                transaction.set(scheduleRef, updatedSchedule)
+
+                // Three writes in one atomic transaction.
+                transaction.set(
+                    bookingRef,
+                    bookingData
+                )
+
+                transaction.set(
+                    scheduleRef,
+                    updatedSchedule
+                )
+
                 transaction.update(
                     eventRef,
                     "bookedCount",

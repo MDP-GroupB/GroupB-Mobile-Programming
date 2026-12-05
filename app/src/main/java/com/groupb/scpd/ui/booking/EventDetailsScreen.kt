@@ -11,13 +11,16 @@ import androidx.compose.ui.unit.dp
 import com.groupb.scpd.domain.booking.Event
 import java.text.DateFormat
 import java.util.Date
-
+import java.util.TimeZone
 @Composable
 fun EventDetailsScreen(
     event: Event,
     onBack: () -> Unit,
     onBook: () -> Unit,
-    bookingReady: Boolean = false
+    bookingReady: Boolean = false,
+    isBooking: Boolean = false,
+    bookingMessage: String? = null
+
 ) {
     val placesLeft = (event.capacity - event.bookedCount)
         .coerceAtLeast(0)
@@ -25,15 +28,19 @@ fun EventDetailsScreen(
     val dateFormatter = DateFormat.getDateTimeInstance(
         DateFormat.MEDIUM,
         DateFormat.SHORT
-    )
+    ).apply {
+        timeZone = TimeZone.getTimeZone("Asia/Kuala_Lumpur")
+    }
+
 
     val startDate = dateFormatter.format(Date(event.startTimeMillis))
     val endDate = dateFormatter.format(Date(event.endTimeMillis))
 
     val bookingOpen = event.status == "approved" &&
             placesLeft > 0 &&
-            System.currentTimeMillis() <
-            event.startTimeMillis - 15 * 60_000L
+            event.bookingCutoffMillis > 0L &&
+            System.currentTimeMillis() < event.bookingCutoffMillis
+
 
     Column(
         modifier = Modifier
@@ -89,11 +96,22 @@ fun EventDetailsScreen(
 
         Button(
             onClick = onBook,
-            enabled = bookingReady && bookingOpen,
+            enabled = bookingReady && bookingOpen && !isBooking,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Book this event")
+            Text(
+                if (isBooking) "Booking..."
+                else "Book this event"
+            )
         }
+
+        if (bookingMessage != null) {
+            Text(
+                text = bookingMessage,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+
 
         if (!bookingReady) {
             Text(

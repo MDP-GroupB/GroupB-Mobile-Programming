@@ -22,6 +22,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.groupb.scpd.domain.booking.Event
 import com.groupb.scpd.ui.booking.EventDetailsScreen
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.rememberCoroutineScope
+import com.groupb.scpd.ScpdApp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 @Composable
 fun AppNavHost(
@@ -32,6 +37,11 @@ fun AppNavHost(
 
     val signInState by signInViewModel.state.collectAsStateWithLifecycle()
     val profile = signInState.profile
+    val app = LocalContext.current.applicationContext as ScpdApp
+    val bookingRepository = remember(app) {
+        app.container.bookingRepository
+    }
+    val bookingScope = rememberCoroutineScope()
 
     fun goToSignIn() {
         navController.navigate(Routes.SIGN_IN) {
@@ -101,25 +111,94 @@ fun AppNavHost(
                 mutableStateOf<Event?>(null)
             }
 
+            var isBooking by remember {
+                mutableStateOf(false)
+            }
+
+            var bookingMessage by remember {
+                mutableStateOf<String?>(null)
+            }
+
+            // Booking remains disabled until production integration is approved.
+            val bookingReady = false
+
+
+
             BackHandler(enabled = selectedEvent != null) {
-                selectedEvent = null
+                if (!isBooking) {
+                    selectedEvent = null
+                    bookingMessage = null
+                }
             }
 
             val event = selectedEvent
 
             if (event == null) {
                 DiscoverScreen(
-                    onEventClick = { selectedEvent = it }
+                    onEventClick = {
+                        selectedEvent = it
+                        bookingMessage = null
+                    }
                 )
             } else {
                 EventDetailsScreen(
                     event = event,
-                    onBack = { selectedEvent = null },
-                    onBook = {},
-                    bookingReady = false
+
+                    onBack = {
+                        if (!isBooking) {
+                            selectedEvent = null
+                            bookingMessage = null
+                        }
+                    },
+
+                    onBook = {
+                        if (!bookingReady) {
+                            bookingMessage = "Booking is not enabled yet."
+                        } else if (!isBooking) {
+                            val currentProfile = profile
+
+                            if (currentProfile == null) {
+                                bookingMessage = "Please sign in first."
+                            } else {
+                                isBooking = true
+                                bookingMessage = null
+
+                                bookingScope.launch {
+                                    try {
+                                        val result = bookingRepository.bookEvent(
+                                            eventId = event.id,
+                                            studentName = currentProfile.name,
+                                            maskedId = currentProfile.maskedId
+                                        )
+
+                                        bookingMessage = result.fold(
+                                            onSuccess = {
+                                                "Booking confirmed."
+                                            },
+                                            onFailure = {
+                                                "Booking failed: ${it.message ?: "Unknown error"}"
+                                            }
+                                        )
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        bookingMessage =
+                                            e.message ?: "Booking failed."
+                                    } finally {
+                                        isBooking = false
+                                    }
+                                }
+                            }
+                        }
+                    },
+
+                    bookingReady = bookingReady,
+                    isBooking = isBooking,
+                    bookingMessage = bookingMessage
                 )
             }
         }
+
 
 
         composable(Routes.CLUB_HOME) {
