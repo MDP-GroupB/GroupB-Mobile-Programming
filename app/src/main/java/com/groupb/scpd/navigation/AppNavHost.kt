@@ -12,7 +12,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.groupb.scpd.ui.booking.DiscoverScreen
-import com.groupb.scpd.ui.common.PlaceholderScreen
 import com.groupb.scpd.ui.home.HomeScreen
 import com.groupb.scpd.ui.home.HomeViewModel
 import com.groupb.scpd.ui.pass.PassScreen
