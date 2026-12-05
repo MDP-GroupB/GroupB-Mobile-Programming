@@ -58,9 +58,11 @@ class ProposalDraftStore(
 
     /** The ids of every unfinished form on this phone, so the app can offer "Continue". */
     suspend fun savedIds(): List<String> = withContext(io) {
-        folder.listFiles().orEmpty()
-            .map { it.name }
-            .filter { it.startsWith("proposal_") && it.endsWith(".json") }
-            .map { it.removePrefix("proposal_").removeSuffix(".json") }
+        mutex.withLock {
+            folder.listFiles().orEmpty()
+                .map { it.name }
+                .filter { it.startsWith("proposal_") && it.endsWith(".json") }
+                .map { it.removePrefix("proposal_").removeSuffix(".json") }
+        }
     }
 }

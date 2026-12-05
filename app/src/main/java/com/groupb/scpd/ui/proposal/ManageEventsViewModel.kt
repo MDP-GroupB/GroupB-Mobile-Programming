@@ -50,7 +50,14 @@ class ManageEventsViewModel(
         listening = viewModelScope.launch {
             repository.clubProposals(clubId)
                 .catch { e ->
-                    _state.update { it.copy(loading = false, message = if (e is IOException) MSG_OFFLINE else MSG_FAILED) }
+                    if (e is IOException) {
+                        // Offline: still show the forms saved on this phone, as the message promises.
+                        _state.update {
+                            it.copy(loading = false, proposals = ProposalList.build(emptyList(), draftsOnPhone()), message = MSG_OFFLINE)
+                        }
+                    } else {
+                        _state.update { it.copy(loading = false, message = MSG_FAILED) }
+                    }
                 }
                 .collect { online ->
                     _state.update {

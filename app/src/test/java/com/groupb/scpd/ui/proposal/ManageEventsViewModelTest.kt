@@ -72,4 +72,13 @@ class ManageEventsViewModelTest {
         assertEquals(listOf("e2"), repo.deleted)
         assertTrue(vm.state.value.proposals.isEmpty())
     }
+
+    @Test fun `offline still shows the forms saved on this phone`() = runTest {
+        repo.offline = true
+        store.save("p9", ProposalDraft(title = "Arduino Night"))
+        val vm = ManageEventsViewModel(repo, store)
+        vm.start("robotics-club")
+        assertEquals(ManageEventsViewModel.MSG_OFFLINE, vm.state.value.message)
+        assertEquals("Arduino Night", vm.state.value.proposals.single().title)
+    }
 }
