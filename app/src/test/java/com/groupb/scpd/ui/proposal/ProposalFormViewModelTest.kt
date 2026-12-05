@@ -16,6 +16,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import kotlinx.coroutines.test.advanceUntilIdle
 
 class ProposalFormViewModelTest {
 
@@ -71,6 +72,7 @@ class ProposalFormViewModelTest {
         val vm = newViewModel()
         vm.start("robotics-club", null)
         vm.edit { it.copy(title = "Intro to Robotics Workshop") }
+        advanceUntilIdle()
         assertEquals("Intro to Robotics Workshop", store.load("proposal1")?.title)
     }
 
@@ -78,6 +80,7 @@ class ProposalFormViewModelTest {
         val first = newViewModel()
         first.start("robotics-club", null)
         first.edit { it.copy(venue = "BB80") }
+        advanceUntilIdle()
 
         val reopened = newViewModel()
         reopened.start("robotics-club", "proposal1")
@@ -119,6 +122,7 @@ class ProposalFormViewModelTest {
         vm.start("robotics-club", null)
         vm.edit { complete }
         vm.submit()
+        advanceUntilIdle()
         assertEquals(ProposalFormViewModel.MSG_OFFLINE, vm.state.value.message)
         assertFalse(vm.state.value.submitted)
         assertEquals(complete, store.load("proposal1"))
@@ -140,5 +144,15 @@ class ProposalFormViewModelTest {
         vm.edit { it.copy(title = "Intro to Robotics Workshop") }
         assertFalse(ProposalProblem.MISSING_TITLE in vm.state.value.problems)
         assertTrue(ProposalProblem.MISSING_VENUE in vm.state.value.problems)
+    }
+
+    @Test fun `fast typing saves only the last answer`() = runTest {
+        val vm = newViewModel()
+        vm.start("robotics-club", null)
+        vm.edit { it.copy(title = "I") }
+        vm.edit { it.copy(title = "In") }
+        vm.edit { it.copy(title = "Intro") }
+        advanceUntilIdle()
+        assertEquals("Intro", store.load("proposal1")?.title)
     }
 }

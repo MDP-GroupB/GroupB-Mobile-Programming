@@ -19,6 +19,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 
 /** Everything the proposal form shows. */
 data class ProposalFormUiState(
@@ -54,6 +58,8 @@ class ProposalFormViewModel(
     private var firstSave = true          // the first save also records owner and creation time
     private var submitAttempted = false   // red marks only appear after the first Submit
 
+    private var autosaveJob: Job? = null   // the one autosave waiting or running
+
     /** Opens a new proposal (proposalId = null) or continues an existing one. */
     fun start(clubId: String, proposalId: String?) {
         if (started) return   // already open, e.g. after the screen rotates
@@ -83,7 +89,17 @@ class ProposalFormViewModel(
         }
         val current = _state.value
         if (current.proposalId.isEmpty()) return
-        viewModelScope.launch { draftStore.save(current.proposalId, current.draft) }
+        autosaveJob?.cancel()                       // drop the save from the previous keystroke
+        autosaveJob = viewModelScope.launch {
+            delay(AUTOSAVE_DELAY_MS)                // save once typing pauses, not on every letter
+            try {
+                draftStore.save(current.proposalId, current.draft)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IOException) {
+                // autosave is best effort: never crash the form if the phone copy can't be written
+            }
+        }
     }
 
     fun goTo(section: FormSection) = _state.update { it.copy(section = section) }
@@ -105,6 +121,8 @@ class ProposalFormViewModel(
                 repository.saveDraft(current.proposalId, current.draft, owner(), firstSave)
                 firstSave = false
                 _state.update { it.copy(message = MSG_DRAFT_SAVED) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: IOException) {
                 _state.update { it.copy(message = MSG_KEPT_ON_PHONE) }
             } catch (e: Exception) {
@@ -129,8 +147,11 @@ class ProposalFormViewModel(
             try {
                 repository.submit(current.proposalId, current.draft, owner(), firstSave)
                 firstSave = false
+                autosaveJob?.cancelAndJoin()           // stop any autosave first, so it can't bring the draft back
                 draftStore.clear(current.proposalId)   // sent, so the phone copy is no longer needed
                 _state.update { it.copy(submitting = false, submitted = true, message = MSG_SUBMITTED) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: IOException) {
                 _state.update { it.copy(submitting = false, message = MSG_OFFLINE) }
             } catch (e: SecurityException) {
@@ -154,6 +175,7 @@ class ProposalFormViewModel(
         const val MSG_OFFLINE = "No internet connection. Your answers are kept; submit again when you're online."
         const val MSG_NOT_ALLOWED = "Only this club's event manager can submit proposals."
         const val MSG_FAILED = "Something went wrong. Please try again."
+        const val AUTOSAVE_DELAY_MS = 300L      // 300 milliseconds, which is 0.3 seconds
 
         /** Builds the ViewModel with the repository and draft store from the AppContainer. */
         val Factory = viewModelFactory {
