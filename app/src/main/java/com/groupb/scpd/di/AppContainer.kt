@@ -5,6 +5,8 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.groupb.scpd.data.AuthRepository
 import com.groupb.scpd.data.FirebaseAuthRepository
+import com.groupb.scpd.data.access.FirestoreScanAccessRepository
+import com.groupb.scpd.data.access.ScanAccessRepository
 import com.groupb.scpd.data.local.ScannerDatabase
 import com.groupb.scpd.data.proposal.FirestoreProposalRepository
 import com.groupb.scpd.data.proposal.ProposalDraftStore
@@ -44,4 +46,7 @@ class AppContainer(context: Context) {
 
     /** Area A: event teams (C3) and the student directory. */
     val teamRepository: TeamRepository by lazy { FirestoreTeamRepository() }
+
+    /** Area A: decides whether Home shows Committee tools. */
+    val scanAccessRepository: ScanAccessRepository by lazy { FirestoreScanAccessRepository() }
 }

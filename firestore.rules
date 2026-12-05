@@ -210,7 +210,7 @@ service cloud.firestore {
     }
     // Home asks "am I on any event team?": each user may read only their OWN team entries.
     match /{path=**}/team/{memberEmail} {
-       allow read: if signedIn() && resource.data.get('email', '') == myEmail();
+       allow read: if signedIn() && resource.data.email == myEmail();
     }
 
     // ================= pointReversals (A3) =================
