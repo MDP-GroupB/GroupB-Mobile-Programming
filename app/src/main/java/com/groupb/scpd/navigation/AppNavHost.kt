@@ -3,16 +3,21 @@ package com.groupb.scpd.navigation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.groupb.scpd.di.AppContainer
 import com.groupb.scpd.ui.booking.DiscoverScreen
 import com.groupb.scpd.ui.common.PlaceholderScreen
 import com.groupb.scpd.ui.home.HomeScreen
 import com.groupb.scpd.ui.pass.PassScreen
+import com.groupb.scpd.ui.pass.PointsAndStatusScreen
+import com.groupb.scpd.ui.pass.ReviewerScreen
 import com.groupb.scpd.ui.scanner.PrepareScannerScreen
 import com.groupb.scpd.ui.signin.SignInScreen
 import com.groupb.scpd.ui.signin.SignInViewModel
@@ -21,6 +26,9 @@ import com.groupb.scpd.ui.signin.SignInViewModel
 fun AppNavHost(
     navController: NavHostController = rememberNavController()
 ) {
+    val context = LocalContext.current
+    val appContainer = remember(context) { AppContainer(context) }
+
     val signInViewModel: SignInViewModel =
         viewModel(factory = SignInViewModel.Factory)
 
@@ -84,7 +92,13 @@ fun AppNavHost(
                     },
                     onSignOut = {
                         signInViewModel.signOut()
-                    }
+                    },
+                    onPoints = {
+                        navController.navigate(Routes.POINTS)
+                    },
+                    onReviewer = {
+                        navController.navigate(Routes.REVIEWER)
+                    },
                 )
             }
         }
@@ -110,7 +124,15 @@ fun AppNavHost(
         }
 
         composable(Routes.PASS) {
-            PassScreen()
+            PassScreen(appContainer = appContainer)
+        }
+
+        composable(Routes.POINTS) {
+            PointsAndStatusScreen(appContainer = appContainer)
+        }
+
+        composable(Routes.REVIEWER) {
+            ReviewerScreen(appContainer = appContainer)
         }
     }
 }

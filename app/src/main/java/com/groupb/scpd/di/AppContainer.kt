@@ -1,10 +1,14 @@
 package com.groupb.scpd.di
 
 import android.content.Context
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.groupb.scpd.data.AuthRepository
 import com.groupb.scpd.data.FirebaseAuthRepository
 import com.groupb.scpd.data.local.ScannerDatabase
+import com.groupb.scpd.data.pass.AttendanceAndPointsRepository
+import com.groupb.scpd.data.pass.PassRepository
+import com.groupb.scpd.data.pass.SeedStore
 import com.groupb.scpd.data.scanner.FirestoreScannerRepository
 import com.groupb.scpd.data.scanner.ScannerRepository
 
@@ -21,6 +25,24 @@ class AppContainer(context: Context) {
         FirestoreScannerRepository(
             firestore = FirebaseFirestore.getInstance(),
             scannerDao = scannerDatabase.scannerDao()
+        )
+    }
+
+    val seedStore: SeedStore by lazy {
+        SeedStore(appContext)
+    }
+
+    val passRepository: PassRepository by lazy {
+        PassRepository(
+            firestore = FirebaseFirestore.getInstance(),
+            auth = FirebaseAuth.getInstance()
+        )
+    }
+
+    val attendanceAndPointsRepository: AttendanceAndPointsRepository by lazy {
+        AttendanceAndPointsRepository(
+            firestore = FirebaseFirestore.getInstance(),
+            auth = FirebaseAuth.getInstance()
         )
     }
 }
