@@ -32,17 +32,21 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.groupb.scpd.data.pass.AttendanceAndPointsRepository
 import com.groupb.scpd.data.pass.ReviewRequestItem
+import com.groupb.scpd.di.AppContainer
 import kotlinx.coroutines.launch
 
 @Composable
 fun ReviewerScreen(
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    appContainer: AppContainer? = null
 ) {
-    val repository = remember { AttendanceAndPointsRepository() }
+    val context = LocalContext.current
+    val container = remember(context, appContainer) { appContainer ?: AppContainer(context) }
+    val repository = container.attendanceAndPointsRepository
     val scope = rememberCoroutineScope()
 
     var refreshTrigger by remember { mutableIntStateOf(0) }
@@ -55,8 +59,15 @@ fun ReviewerScreen(
 
     LaunchedEffect(refreshTrigger) {
         isLoading = true
+        statusMessage = null
+        val reviewerUid = repository.currentUid()
+        if (reviewerUid.isNullOrBlank()) {
+            statusMessage = "Please sign in first."
+            isLoading = false
+            return@LaunchedEffect
+        }
         try {
-            requests = repository.loadPendingReviews()
+            requests = repository.loadPendingReviews(reviewerUid)
         } catch (e: Exception) {
             statusMessage = "Failed to load requests: ${e.message ?: "Error"}"
         } finally {

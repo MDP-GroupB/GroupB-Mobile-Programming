@@ -42,6 +42,7 @@ import com.google.zxing.qrcode.QRCodeWriter
 import com.groupb.scpd.data.pass.ActivePassBooking
 import com.groupb.scpd.data.pass.PassRepository
 import com.groupb.scpd.data.pass.SeedStore
+import com.groupb.scpd.di.AppContainer
 import com.groupb.scpd.domain.pass.CodeGenerator
 import com.groupb.scpd.domain.pass.PassSeedManager
 import kotlinx.coroutines.Dispatchers
@@ -65,8 +66,7 @@ fun generateQrBitmap(content: String, width: Int = 512, height: Int = 512): Imag
             }
         }
         bmp.asImageBitmap()
-    } catch (e: Exception) {
-        e.printStackTrace()
+    } catch (_: Exception) {
         null
     }
 }
@@ -85,11 +85,13 @@ private sealed interface PassUiState {
 @Composable
 fun PassScreen(
     modifier: Modifier = Modifier,
-    uidOverride: String? = null
+    uidOverride: String? = null,
+    appContainer: AppContainer? = null
 ) {
     val context = LocalContext.current
-    val seedStore = remember(context) { SeedStore(context) }
-    val repository = remember { PassRepository() }
+    val container = remember(context, appContainer) { appContainer ?: AppContainer(context) }
+    val seedStore = container.seedStore
+    val repository = container.passRepository
 
     // Block screenshots and screen recording while viewing the pass
     DisposableEffect(context) {
@@ -128,7 +130,7 @@ fun PassScreen(
                     )
                 }
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             PassUiState.NoBooking
         }
     }

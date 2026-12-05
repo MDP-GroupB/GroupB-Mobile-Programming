@@ -1,6 +1,7 @@
 package com.groupb.scpd.data.pass
 
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.groupb.scpd.domain.booking.Booking
 import kotlinx.coroutines.tasks.await
@@ -18,7 +19,7 @@ class PassRepository(
 
     /**
      * Loads the user's upcoming/active confirmed booking (works offline via Firestore cache).
-     * Picks the nearest event that has not ended yet, or the most recent confirmed booking.
+     * Reads Firestore Timestamps safely via getTimestamp(...).
      */
     suspend fun loadActiveBooking(uid: String, nowMillis: Long = System.currentTimeMillis()): ActivePassBooking? {
         val snapshot = firestore.collectionGroup("bookings")
@@ -27,20 +28,41 @@ class PassRepository(
             .get()
             .await()
 
-        val items = snapshot.documents.mapNotNull { doc ->
-            val booking = doc.toObject(Booking::class.java) ?: return@mapNotNull null
-            // Parent of events/{eventId}/bookings/{uid} is the event document
+        val items = snapshot.documents.map { doc ->
             val eventId = doc.reference.parent.parent?.id ?: doc.id
+            val booking = Booking(
+                userId = doc.getString("userId") ?: uid,
+                studentName = doc.getString("studentName") ?: "",
+                maskedId = doc.getString("maskedId") ?: "",
+                eventTitle = doc.getString("eventTitle") ?: "",
+                eventStart = doc.readMillis("eventStart"),
+                eventEnd = doc.readMillis("eventEnd"),
+                status = doc.getString("status") ?: "confirmed",
+                bookedAt = doc.readNullableMillis("bookedAt"),
+                cancelledAt = doc.readNullableMillis("cancelledAt"),
+                slotHashes = (doc.get("slotHashes") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
+            )
             ActivePassBooking(eventId = eventId, booking = booking)
         }
 
         if (items.isEmpty()) return null
 
-        // Prefer upcoming or currently running events (eventEnd >= nowMillis), ordered by earliest start
         val upcoming = items
             .filter { it.booking.eventEnd == 0L || it.booking.eventEnd >= nowMillis }
             .minByOrNull { it.booking.eventStart }
 
         return upcoming ?: items.maxByOrNull { it.booking.eventStart }
+    }
+}
+
+internal fun DocumentSnapshot.readMillis(field: String): Long {
+    return readNullableMillis(field) ?: 0L
+}
+
+internal fun DocumentSnapshot.readNullableMillis(field: String): Long? {
+    return try {
+        getTimestamp(field)?.toDate()?.time
+    } catch (_: Exception) {
+        getLong(field)
     }
 }

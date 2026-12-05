@@ -1,5 +1,7 @@
 package com.groupb.scpd.ui.pass
 
+import androidx.compose.ui.platform.LocalContext
+import com.groupb.scpd.di.AppContainer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,9 +39,12 @@ import com.groupb.scpd.domain.pass.AttendanceStatusDisplay
 @Composable
 fun PointsAndStatusScreen(
     modifier: Modifier = Modifier,
-    uidOverride: String? = null
+    uidOverride: String? = null,
+    appContainer: AppContainer? = null
 ) {
-    val repository = remember { AttendanceAndPointsRepository() }
+    val context = LocalContext.current
+    val container = remember(context, appContainer) { appContainer ?: AppContainer(context) }
+    val repository = container.attendanceAndPointsRepository
     var refreshTrigger by remember { mutableIntStateOf(0) }
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }

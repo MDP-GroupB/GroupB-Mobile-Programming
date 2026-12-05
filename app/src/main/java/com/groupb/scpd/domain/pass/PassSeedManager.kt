@@ -1,5 +1,7 @@
 package com.groupb.scpd.domain.pass
 
+import com.groupb.scpd.domain.checkin.CheckInSlot
+import com.groupb.scpd.domain.checkin.CheckInWindow
 import java.security.SecureRandom
 
 data class GeneratedPassMaterial(
@@ -8,11 +10,6 @@ data class GeneratedPassMaterial(
 )
 
 object PassSeedManager {
-
-    const val CHECKIN_OPEN_BEFORE_START_MILLIS = 10 * 60 * 1000L // T-10
-    const val CHECKIN_CLOSE_AFTER_START_MILLIS = 30 * 60 * 1000L // T+30
-    const val SLOT_DURATION_MILLIS = 20_000L
-    const val TOTAL_SLOTS = 120
 
     private val secureRandom = SecureRandom()
 
@@ -34,22 +31,24 @@ object PassSeedManager {
         return GeneratedPassMaterial(seed = seed, slotHashes = hashes)
     }
 
-    /** Check-in opens at T-10 minutes. */
+    /** Check-in opens at T-10 minutes via shared CheckInWindow. */
     fun checkinOpensMillis(eventStartMillis: Long): Long {
-        return eventStartMillis - CHECKIN_OPEN_BEFORE_START_MILLIS
+        return CheckInWindow.opensAtMillis(eventStartMillis)
     }
 
-    /** Calculate the current 20-second slot index (0..119) relative to T-10. */
+    /** Calculate the current 20-second slot index (0..119) via shared CheckInSlot. */
     fun calculateSlot(nowMillis: Long, eventStartMillis: Long): Int {
-        val opensAt = checkinOpensMillis(eventStartMillis)
-        val elapsedMillis = (nowMillis - opensAt).coerceAtLeast(0L)
-        return (elapsedMillis / SLOT_DURATION_MILLIS).toInt().coerceIn(0, TOTAL_SLOTS - 1)
+        val opensAt = CheckInWindow.opensAtMillis(eventStartMillis)
+        if (nowMillis < opensAt) return 0
+        return CheckInSlot.slotIndexFor(opensAt, nowMillis) ?: (CheckInSlot.TOTAL_SLOTS - 1)
     }
 
-    /** Remaining seconds in the current 20-second window (1..20). */
+    /** Remaining seconds in the current 20-second window (1..20) via shared CheckInSlot. */
     fun remainingSecondsInSlot(nowMillis: Long, eventStartMillis: Long): Int {
-        val opensAt = checkinOpensMillis(eventStartMillis)
-        val elapsedSeconds = ((nowMillis - opensAt).coerceAtLeast(0L)) / 1000L
-        return (20L - (elapsedSeconds % 20L)).toInt().coerceIn(1, 20)
+        val opensAt = CheckInWindow.opensAtMillis(eventStartMillis)
+        val elapsedMillis = (nowMillis - opensAt).coerceAtLeast(0L)
+        val elapsedIntoSlot = elapsedMillis % CheckInSlot.SLOT_DURATION_MILLIS
+        val remainingMillis = CheckInSlot.SLOT_DURATION_MILLIS - elapsedIntoSlot
+        return ((remainingMillis + 999L) / 1000L).toInt().coerceIn(1, CheckInSlot.SLOT_DURATION_SECONDS.toInt())
     }
 }
