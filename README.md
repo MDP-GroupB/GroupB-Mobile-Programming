@@ -35,14 +35,17 @@ The s-CPD platform is an Android application designed to help students discover 
 
 These are throwaway test accounts in our Firebase project. Do not reuse these passwords anywhere.
 
-| Role | Email | Password    | What to try |
-|---|---|-------------|---|
-| Student | student1@example.com | `Test1234!` | Discover events, My pass |
-| Student | student2@example.com | `Test1234!`  | Same as student1 |
-| Event manager | manager@example.com | `Test1234!`  | Manage events (robotics-club): create, save and submit a proposal, see its status, continue or delete drafts |
-| Committee member | committee@example.com | `Test1234!`  | Committee tools › Prepare scanner for `test-event-1` |
-| Reviewer | reviewer@example.com | `Test1234!`  | Reviewer screens come in the final release |
-| Admin | admin@example.com | `Test1234!`  | Admin work is done in the Firebase console |
+| Role | Email | Password | What to try |
+|---|---|---|---|
+| Student | student1@example.com | `Test1234!` | Discover events, My pass. No Committee tools. |
+| Student | student2@example.com | `Test1234!` | Same as student1 |
+| Event manager (robotics-club) | manager@example.com | `Test1234!` | Manage events: create, save and submit a proposal, see its status, continue or delete drafts. Can scan its own club's events. |
+| Club president (robotics-club) | president@example.com | `Test1234!` | Committee tools › Prepare scanner for `test-event-1`, without being invited. Cannot create or edit proposals or the team. |
+| Club vice-president (robotics-club) | vp@example.com | `Test1234!` | Same as the president |
+| Event manager (chess-club) | manager2@example.com | `Test1234!` | Manage events for chess-club. Scanning `test-event-1` (robotics-club) is refused. |
+| Committee member | committee@example.com | `Test1234!` | Invited to the `test-event-1` team: Committee tools › Prepare scanner |
+| Team member who can review | reviewer@example.com | `Test1234!` | Added to the `test-event-1` team with **Can review** ticked: scan, plus review attendance (Area C) |
+| Admin | admin@example.com | `Test1234!` | Admin work is done in the Firebase console |
 
 ## Releases
 
