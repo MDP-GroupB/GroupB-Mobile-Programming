@@ -16,3 +16,8 @@ local.properties
 /.idea/
 firebase-debug.log
 firestore-debug.log
+/emulator-tests/node_modules/
+/emulator-tests/node_modules/
+/emulator-tests/saved-data/
+/emulator-tests/recovery-backup/
+/emulator-tests/firestore.test.rules

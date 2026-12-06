@@ -1,6 +1,6 @@
-
 package com.groupb.scpd.ui.booking
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -11,79 +11,99 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.google.firebase.firestore.FirebaseFirestore
 import com.groupb.scpd.domain.booking.Event
 import java.text.DateFormat
 import java.util.Date
-
+import java.util.TimeZone
 @Composable
-fun DiscoverScreen() {
-
+fun DiscoverScreen(
+    onEventClick: (Event) -> Unit
+) {
     var searchQuery by remember { mutableStateOf("") }
-    var selectedClub by remember { mutableStateOf("All clubs") }
-
-    // Temporary demo data. Firebase will replace this later.
-    val events = remember {
-        val now = System.currentTimeMillis()
-
-        listOf(
-            Event(
-                id = "event1",
-                clubId = "cs",
-                clubName = "Computer Science Club",
-                title = "AI Workshop",
-                description = "Introduction to AI",
-                venue = "Computer Lab",
-                startTimeMillis = now + 86_400_000L,
-                endTimeMillis = now + 93_600_000L,
-                capacity = 50,
-                bookedCount = 20,
-                points = 2,
-                status = "approved"
-            ),
-            Event(
-                id = "event2",
-                clubId = "sports",
-                clubName = "Sports Club",
-                title = "Basketball Tournament",
-                description = "Inter-club basketball event",
-                venue = "Sports Complex",
-                startTimeMillis = now + 172_800_000L,
-                endTimeMillis = now + 180_000_000L,
-                capacity = 100,
-                bookedCount = 60,
-                points = 3,
-                status = "approved"
-            ),
-            Event(
-                id = "event3",
-                clubId = "cs",
-                clubName = "Computer Science Club",
-                title = "Python Programming",
-                description = "Python basics for beginners",
-                venue = "Room B12",
-                startTimeMillis = now + 259_200_000L,
-                endTimeMillis = now + 266_400_000L,
-                capacity = 40,
-                bookedCount = 10,
-                points = 2,
-                status = "approved"
-            )
-        )
+    var selectedClub by remember {
+        mutableStateOf("All clubs")
     }
 
-    // Only approved events are visible to students.
-    val approvedEvents = events.filter {
-        it.status == "approved"
+    var events by remember {
+        mutableStateOf<List<Event>>(emptyList())
+    }
+
+    var isLoading by remember { mutableStateOf(true) }
+    var errorMessage by remember {
+        mutableStateOf<String?>(null)
+    }
+
+    // Load approved events from Firestore.
+    DisposableEffect(Unit) {
+        val listener = FirebaseFirestore.getInstance()
+            .collection("events")
+            .whereEqualTo("status", "approved")
+            .addSnapshotListener { snapshot, error ->
+
+                if (error != null) {
+                    errorMessage = error.message
+                    isLoading = false
+                    return@addSnapshotListener
+                }
+
+                errorMessage = null
+                android.util.Log.d(
+                    "DiscoverDebug",
+                    "Firestore IDs: ${snapshot?.documents?.map { it.id }}"
+                )
+                events = snapshot?.documents?.mapNotNull { doc ->
+                    val start = doc.getTimestamp("startTime")
+                        ?.toDate()?.time
+                        ?: return@mapNotNull null
+
+                    val end = doc.getTimestamp("endTime")
+                        ?.toDate()?.time
+                        ?: return@mapNotNull null
+
+                    Event(
+                        id = doc.id,
+                        clubId = doc.getString("clubId") ?: "",
+                        clubName = doc.getString("clubName") ?: "",
+                        title = doc.getString("title") ?: "",
+                        description = doc.getString("description") ?: "",
+                        venue = doc.getString("venue") ?: "",
+                        startTimeMillis = start,
+                        endTimeMillis = end,
+                        capacity = doc.getLong("capacity")
+                            ?.toInt() ?: 0,
+                        bookedCount = doc.getLong("bookedCount")
+                            ?.toInt() ?: 0,
+                        points = doc.getLong("points")?.toInt(),
+                        status = doc.getString("status") ?: "",
+                        bookingCutoffMillis = doc.getTimestamp("bookingCutoff")
+                            ?.toDate()?.time ?: 0L
+                    )
+                } ?: emptyList()
+                android.util.Log.d(
+                    "DiscoverDebug",
+                    "Loaded IDs: ${events.map { it.id }}"
+                )
+                isLoading = false
+            }
+
+        onDispose {
+            listener.remove()
+        }
     }
 
     val clubs = listOf("All clubs") +
-            approvedEvents.map { it.clubName }.distinct().sorted()
+            events.map { it.clubName }.distinct().sorted()
 
-    // Search by event title or club/organiser.
-    val filteredEvents = approvedEvents.filter { event ->
+    val filteredEvents = events.filter { event ->
         val matchesSearch =
-            event.title.contains(searchQuery, ignoreCase = true) ||
-                    event.clubName.contains(searchQuery, ignoreCase = true)
+            event.title.contains(
+                searchQuery,
+                ignoreCase = true
+            ) || event.clubName.contains(
+                searchQuery,
+                ignoreCase = true
+            )
 
         val matchesClub =
             selectedClub == "All clubs" ||
@@ -95,7 +115,7 @@ fun DiscoverScreen() {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding()   // keep content below the status bar (edge-to-edge)
+            .statusBarsPadding()
             .padding(16.dp)
     ) {
         Text(
@@ -103,13 +123,7 @@ fun DiscoverScreen() {
             style = MaterialTheme.typography.headlineMedium
         )
 
-        Text(
-            text = "Sample events. Live events and booking arrive in the final release.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         OutlinedTextField(
             value = searchQuery,
@@ -119,14 +133,7 @@ fun DiscoverScreen() {
             modifier = Modifier.fillMaxWidth()
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Text(
-            text = "Filter by organiser",
-            style = MaterialTheme.typography.titleMedium
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -140,61 +147,85 @@ fun DiscoverScreen() {
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        if (filteredEvents.isEmpty()) {
+        when {
+            isLoading -> {
+                CircularProgressIndicator()
+            }
 
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
+            errorMessage != null -> {
                 Text(
-                    text = "No events found.\nTry another search or filter.",
-                    textAlign = TextAlign.Center
+                    text = "Failed to load events: $errorMessage",
+                    color = MaterialTheme.colorScheme.error
                 )
             }
 
-        } else {
+            filteredEvents.isEmpty() -> {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "No approved events found.",
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
 
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(filteredEvents, key = { it.id }) { event ->
-
-                    Card(
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp)
+            else -> {
+                LazyColumn(
+                    verticalArrangement =
+                        Arrangement.spacedBy(12.dp)
+                ) {
+                    items(
+                        filteredEvents,
+                        key = { it.id }
+                    ) { event ->
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onEventClick(event)
+                                }
                         ) {
-
-                            Text(
-                                text = event.title,
-                                style = MaterialTheme.typography.titleLarge
-                            )
-
-                            Spacer(modifier = Modifier.height(4.dp))
-
-                            Text("Organiser: ${event.clubName}")
-                            Text("Venue: ${event.venue}")
-
-                            val date = DateFormat
-                                .getDateTimeInstance(
-                                    DateFormat.MEDIUM,
-                                    DateFormat.SHORT
+                            Column(
+                                modifier = Modifier.padding(16.dp)
+                            ) {
+                                Text(
+                                    text = event.title,
+                                    style = MaterialTheme
+                                        .typography.titleLarge
                                 )
-                                .format(Date(event.startTimeMillis))
 
-                            Text("Date: $date")
+                                Spacer(
+                                    modifier = Modifier.height(6.dp)
+                                )
 
-                            Text(
-                                "Places left: " +
-                                        "${event.capacity - event.bookedCount}"
-                            )
+                                Text("Organiser: ${event.clubName}")
+                                Text("Venue: ${event.venue}")
 
-                            Text(
-                                text = "Points: ${event.points ?: "TBD"}"
-                            )
+                                val formattedDate =
+                                    DateFormat.getDateTimeInstance()
+                                        .apply {
+                                            timeZone = TimeZone.getTimeZone("Asia/Kuala_Lumpur")
+                                        }
+                                        .format(
+                                            Date(event.startTimeMillis)
+                                        )
+
+
+                                Text("Date: $formattedDate")
+
+                                val placesLeft =
+                                    (event.capacity - event.bookedCount)
+                                        .coerceAtLeast(0)
+
+                                Text("Places left: $placesLeft")
+                                Text(
+                                    "Points: ${event.points ?: "TBD"}"
+                                )
+                            }
                         }
                     }
                 }

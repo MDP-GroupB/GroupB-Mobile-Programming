@@ -13,5 +13,6 @@ data class Event(
     val capacity: Int = 0,
     val bookedCount: Int = 0,
     val points: Int? = null,
-    val status: String = ""
+    val status: String = "",
+    val bookingCutoffMillis: Long = 0L
 )
