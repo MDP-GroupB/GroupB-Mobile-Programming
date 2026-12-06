@@ -218,8 +218,9 @@ service cloud.firestore {
             && request.resource.data.reviewedBy == myUid()
             && request.resource.data.reviewedAt == request.time
             && (request.resource.data.status == 'verified'
-                || (request.resource.data.rejectReason is string
-                    && request.resource.data.rejectReason.size() > 0));
+                ? !('rejectReason' in request.resource.data)
+                : (request.resource.data.rejectReason is string
+                   && request.resource.data.rejectReason.size() > 0));
       }
 
       // TEMPORARY until the nice-to-haves are built: waitlist and revisions.
