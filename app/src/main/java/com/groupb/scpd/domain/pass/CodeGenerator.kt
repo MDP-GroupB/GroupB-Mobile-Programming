@@ -1,6 +1,6 @@
 package com.groupb.scpd.domain.pass
 
-import java.security.MessageDigest
+import com.groupb.scpd.domain.common.Hashing
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
@@ -54,9 +54,5 @@ object CodeGenerator {
         return rawHmac.joinToString("") { "%02x".format(it) }
     }
 
-    fun sha256(input: String): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        val hashBytes = digest.digest(input.toByteArray(Charsets.UTF_8))
-        return hashBytes.joinToString("") { "%02x".format(it) }
-    }
+    fun sha256(input: String): String = Hashing.sha256Hex(input)
 }

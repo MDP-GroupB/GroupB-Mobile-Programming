@@ -28,7 +28,7 @@ import com.groupb.scpd.ScpdApp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import com.groupb.scpd.ui.booking.MyBookingsScreen
-
+import com.groupb.scpd.ui.scanner.ScanScreen
 @Composable
 fun AppNavHost(
     navController: NavHostController = rememberNavController()
@@ -213,21 +213,24 @@ fun AppNavHost(
         }
 
 
-
-        composable(Routes.CLUB_HOME) {
-            PlaceholderScreen("Manage events: coming in the final release")
-        }
-
         composable(Routes.SCANNER_HOME) {
             PrepareScannerScreen(
-                onStartScanning = { _ ->
-                    navController.navigate(Routes.SCAN_SOON)   // real scan screen comes in the final release
+                onStartScanning = { eventId ->
+                    navController.navigate(Routes.scanRoute(eventId))
                 }
             )
         }
 
-        composable(Routes.SCAN_SOON) {
-            PlaceholderScreen("Scanning: coming in the final release. Offline preparation works now.")
+        composable(Routes.SCAN) { backStackEntry ->
+            val eventId =
+                backStackEntry.arguments?.getString("eventId").orEmpty()
+
+            ScanScreen(
+                eventId = eventId,
+                onBack = {
+                    navController.popBackStack()
+                }
+            )
         }
 
         composable(Routes.PASS) {
