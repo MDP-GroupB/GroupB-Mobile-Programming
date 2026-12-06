@@ -1,0 +1,222 @@
+package com.groupb.scpd.data.pass
+
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.groupb.scpd.domain.pass.AttendanceRecordItem
+import com.groupb.scpd.domain.pass.PointsAndStatusCalculator
+import com.groupb.scpd.domain.pass.PointsSummary
+import kotlinx.coroutines.tasks.await
+
+data class StudentAttendanceOverview(
+    val records: List<AttendanceRecordItem>,
+    val pointsSummary: PointsSummary
+)
+
+data class ReviewRequestItem(
+    val documentPath: String,
+    val recordId: String,
+    val eventId: String,
+    val eventTitle: String,
+    val studentUid: String,
+    val studentName: String,
+    val maskedId: String,
+    val rawStatus: String,
+    val note: String,
+    val submittedAtMillis: Long
+)
+
+class AttendanceAndPointsRepository(
+    private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
+    private val auth: FirebaseAuth = FirebaseAuth.getInstance()
+) {
+    fun currentUid(): String? = auth.currentUser?.uid
+
+    /** Load all attendance records and pointReversals for the current student (S10 & S11). */
+    suspend fun loadStudentOverview(
+        uid: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ): StudentAttendanceOverview {
+        val attendanceSnap = firestore.collectionGroup("attendance")
+            .whereEqualTo("userId", uid)
+            .get()
+            .await()
+
+        val reversalsSnap = firestore.collection("pointReversals")
+            .whereEqualTo("userId", uid)
+            .get()
+            .await()
+
+        val reversalsByAttendanceId = mutableMapOf<String, String>()
+        val reversalsByEventId = mutableMapOf<String, String>()
+        for (revDoc in reversalsSnap.documents) {
+            val reason = revDoc.getString("reason")
+                ?: revDoc.getString("reversalReason")
+                ?: "Points reversed"
+            revDoc.getString("attendanceId")?.takeIf { it.isNotBlank() }?.let {
+                reversalsByAttendanceId[it] = reason
+            }
+            revDoc.getString("eventId")?.takeIf { it.isNotBlank() }?.let {
+                reversalsByEventId[it] = reason
+            }
+        }
+
+        val items = attendanceSnap.documents.map { doc ->
+            val eventId = doc.reference.parent.parent?.id
+                ?: doc.getString("eventId")
+                ?: doc.id
+
+            val reversalReason = reversalsByAttendanceId[doc.id] ?: reversalsByEventId[eventId]
+            val isReversed = reversalReason != null
+
+            val eventEndMillis = doc.readMillis("eventEnd")
+                .takeIf { it > 0L }
+                ?: doc.readMillis("eventEndMillis")
+
+            val timestampMillis = doc.readMillis("scannedAt")
+                .takeIf { it > 0L }
+                ?: doc.readMillis("updatedAt").takeIf { it > 0L }
+                ?: doc.readMillis("createdAt")
+
+            AttendanceRecordItem(
+                id = doc.id,
+                eventId = eventId,
+                eventTitle = doc.getString("eventTitle")?.takeIf { it.isNotBlank() } ?: eventId,
+                eventEndMillis = eventEndMillis,
+                eventPoints = (doc.getLong("points") ?: doc.getLong("eventPoints") ?: 0L).toInt(),
+                rawStatus = doc.getString("status") ?: "pending",
+                rejectReason = doc.getString("rejectReason"),
+                isReversed = isReversed,
+                reversalReason = reversalReason,
+                timestampMillis = timestampMillis
+            )
+        }.sortedByDescending { it.timestampMillis }
+
+        val summary = PointsAndStatusCalculator.calculatePoints(items, nowMillis)
+        return StudentAttendanceOverview(records = items, pointsSummary = summary)
+    }
+
+    /**
+     * Load review requests ONLY for approved events the reviewer can review:
+     * 1. Event manager: users/{uid}.managedClubId -> events where clubId matches & status == "approved"
+     * 2. President / VP: clubs where officerEmails contains user's email -> that club's approved events
+     * 3. Team reviewer: collection-group query on team where email == user's email && canReview == true -> parent approved event
+     */
+    suspend fun loadPendingReviews(reviewerUid: String): List<ReviewRequestItem> {
+        val reviewableEvents = mutableMapOf<String, String>() // eventId -> eventTitle
+        val eligibleClubIds = mutableSetOf<String>()
+
+        val userDoc = firestore.collection("users").document(reviewerUid).get().await()
+        val userEmail = (auth.currentUser?.email ?: userDoc.getString("email"))
+            ?.trim()
+            .orEmpty()
+
+        // 1. Event manager: users/{uid}.managedClubId
+        userDoc.getString("managedClubId")
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?.let { eligibleClubIds.add(it) }
+
+        // 2. President / VP: clubs where officerEmails contains the user's email
+        if (userEmail.isNotBlank()) {
+            val officerClubs = firestore.collection("clubs")
+                .whereArrayContains("officerEmails", userEmail)
+                .get()
+                .await()
+            for (clubDoc in officerClubs.documents) {
+                eligibleClubIds.add(clubDoc.id)
+            }
+        }
+
+        // Load approved events for all eligible clubs
+        for (clubChunk in eligibleClubIds.toList().chunked(10)) {
+            val clubEvents = firestore.collection("events")
+                .whereIn("clubId", clubChunk)
+                .whereEqualTo("status", "approved")
+                .get()
+                .await()
+            for (doc in clubEvents.documents) {
+                reviewableEvents[doc.id] = doc.getString("title")?.takeIf { it.isNotBlank() } ?: doc.id
+            }
+        }
+
+        // 3. Team reviewer: collection-group query on team where email == user's email and canReview == true
+        if (userEmail.isNotBlank()) {
+            val teamSnap = firestore.collectionGroup("team")
+                .whereEqualTo("email", userEmail)
+                .whereEqualTo("canReview", true)
+                .get()
+                .await()
+
+            for (teamDoc in teamSnap.documents) {
+                val parentEventRef = teamDoc.reference.parent.parent ?: continue
+                if (reviewableEvents.containsKey(parentEventRef.id)) continue
+
+                val eventDoc = parentEventRef.get().await()
+                if (eventDoc.exists() && eventDoc.getString("status") == "approved") {
+                    reviewableEvents[eventDoc.id] =
+                        eventDoc.getString("title")?.takeIf { it.isNotBlank() } ?: eventDoc.id
+                }
+            }
+        }
+
+        if (reviewableEvents.isEmpty()) return emptyList()
+
+        // Query attendance subcollection per authorized event (only status == "needs_review")
+        val results = mutableListOf<ReviewRequestItem>()
+        for ((eventId, eventTitle) in reviewableEvents) {
+            val attSnap = firestore.collection("events")
+                .document(eventId)
+                .collection("attendance")
+                .whereEqualTo("status", "needs_review")
+                .get()
+                .await()
+
+            for (doc in attSnap.documents) {
+                val submittedAtMillis = doc.readMillis("scannedAt")
+                    .takeIf { it > 0L }
+                    ?: doc.readMillis("createdAt")
+
+                results += ReviewRequestItem(
+                    documentPath = doc.reference.path,
+                    recordId = doc.id,
+                    eventId = eventId,
+                    eventTitle = doc.getString("eventTitle")?.takeIf { it.isNotBlank() } ?: eventTitle,
+                    studentUid = doc.getString("userId") ?: doc.id,
+                    studentName = doc.getString("studentName")?.takeIf { it.isNotBlank() } ?: "Student",
+                    maskedId = doc.getString("maskedId") ?: "",
+                    rawStatus = doc.getString("status") ?: "needs_review",
+                    note = doc.getString("reason") ?: "",
+                    submittedAtMillis = submittedAtMillis
+                )
+            }
+        }
+
+        return results.sortedByDescending { it.submittedAtMillis }
+    }
+
+    /** Confirm a review request -> status becomes "verified". */
+    suspend fun confirmReview(documentPath: String, reviewerUid: String) {
+        firestore.document(documentPath).update(
+            mapOf(
+                "status" to "verified",
+                "reviewedBy" to reviewerUid,
+                "reviewedAt" to FieldValue.serverTimestamp(),
+                "rejectReason" to null
+            )
+        ).await()
+    }
+
+    /** Reject a review request with a mandatory reason -> status becomes "rejected". */
+    suspend fun rejectReview(documentPath: String, reviewerUid: String, reason: String) {
+        require(reason.isNotBlank()) { "Rejection reason must not be blank" }
+        firestore.document(documentPath).update(
+            mapOf(
+                "status" to "rejected",
+                "reviewedBy" to reviewerUid,
+                "reviewedAt" to FieldValue.serverTimestamp(),
+                "rejectReason" to reason.trim()
+            )
+        ).await()
+    }
+}
