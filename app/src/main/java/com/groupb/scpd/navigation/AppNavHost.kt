@@ -11,7 +11,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import com.groupb.scpd.di.AppContainer
+import com.groupb.scpd.ScpdApp
 import com.groupb.scpd.ui.booking.DiscoverScreen
 import com.groupb.scpd.ui.common.PlaceholderScreen
 import com.groupb.scpd.ui.home.HomeScreen
@@ -19,16 +19,18 @@ import com.groupb.scpd.ui.pass.PassScreen
 import com.groupb.scpd.ui.pass.PointsAndStatusScreen
 import com.groupb.scpd.ui.pass.ReviewerScreen
 import com.groupb.scpd.ui.scanner.PrepareScannerScreen
+import com.groupb.scpd.ui.scanner.ScanScreen
 import com.groupb.scpd.ui.signin.SignInScreen
 import com.groupb.scpd.ui.signin.SignInViewModel
-import com.groupb.scpd.ui.scanner.ScanScreen
 
 @Composable
 fun AppNavHost(
     navController: NavHostController = rememberNavController()
 ) {
     val context = LocalContext.current
-    val appContainer = remember(context) { AppContainer(context) }
+    val appContainer = remember(context) {
+        (context.applicationContext as ScpdApp).container
+    }
 
     val signInViewModel: SignInViewModel =
         viewModel(factory = SignInViewModel.Factory)
