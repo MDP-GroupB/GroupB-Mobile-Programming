@@ -9,6 +9,9 @@ object Routes {
     const val SCANNER_HOME = "scanner_home" // Area D: Scanner
     const val PASS = "pass"                 // Area C: Pass QR screen
     const val SCAN_SOON = "scan_soon"       // Area D: shown until the scan screen arrives
-    const val POINTS = "points"       // Area C: My SCPD points & attendance status
-    const val REVIEWER = "reviewer"   // Area C: Reviewer screens
+    const val POINTS = "points"             // Area C: My SCPD points & attendance status
+    const val REVIEWER = "reviewer"         // Area C: Reviewer screens
+
+    const val SCAN = "scan/{eventId}"       // Area D: QR & paste-code scan screen
+    fun scanRoute(eventId: String): String = "scan/${android.net.Uri.encode(eventId)}"
 }
