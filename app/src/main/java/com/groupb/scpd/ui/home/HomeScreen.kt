@@ -23,6 +23,7 @@ import com.groupb.scpd.data.model.isManager
 fun HomeScreen(
     profile: UserProfile,
     onDiscover: () -> Unit,
+    onMyBookings: () -> Unit,
     onPass: () -> Unit,
     onManageEvents: () -> Unit,
     onScanner: () -> Unit,
@@ -39,6 +40,14 @@ fun HomeScreen(
             Text("Admin tasks are done in the Firebase console.")
         } else {
             Text("Student ID ${profile.maskedId}")
+
+            Button(
+                onClick = onMyBookings,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("My Bookings")
+            }
+
             Button(onClick = onDiscover, modifier = Modifier.fillMaxWidth()) { Text("Discover events") }
             Button(onClick = onPass, modifier = Modifier.fillMaxWidth()) { Text("My pass") }
             if (profile.isManager) {

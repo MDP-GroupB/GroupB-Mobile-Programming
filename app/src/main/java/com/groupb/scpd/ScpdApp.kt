@@ -13,7 +13,10 @@ class ScpdApp : Application() {
         // Local testing only. Disable before submitting.
         private const val USE_LOCAL_EMULATORS = false
     }
-
+    val isLocalEmulatorMode: Boolean
+        get() = (applicationInfo.flags and
+                android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 &&
+                USE_LOCAL_EMULATORS
     override fun onCreate() {
         super.onCreate()
 

@@ -27,6 +27,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import com.groupb.scpd.ScpdApp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import com.groupb.scpd.ui.booking.MyBookingsScreen
 
 @Composable
 fun AppNavHost(
@@ -89,6 +90,9 @@ fun AppNavHost(
                     onDiscover = {
                         navController.navigate(Routes.STUDENT_HOME)
                     },
+                    onMyBookings = {
+                        navController.navigate(Routes.MY_BOOKINGS)
+                    },
                     onPass = {
                         navController.navigate(Routes.PASS)
                     },
@@ -105,6 +109,15 @@ fun AppNavHost(
             }
         }
 
+        composable(Routes.MY_BOOKINGS) {
+            MyBookingsScreen(
+                onBack = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+
 
         composable(Routes.STUDENT_HOME) {
             var selectedEvent by remember {
@@ -119,8 +132,8 @@ fun AppNavHost(
                 mutableStateOf<String?>(null)
             }
 
-            // Booking remains disabled until production integration is approved.
-            val bookingReady = false
+            // Enable booking only when running with local Firebase Emulators.
+            val bookingReady = app.isLocalEmulatorMode
 
 
 

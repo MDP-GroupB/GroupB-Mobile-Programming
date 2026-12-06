@@ -53,8 +53,13 @@ class FirebaseBookingRepository(
                     "Event not found"
                 }
 
-                check(!bookingDoc.exists()) {
-                    "You have already booked this event"
+                if (bookingDoc.exists()) {
+                    check(
+                        bookingDoc.getString("status") == "cancelled" &&
+                                bookingDoc.getString("userId") == uid
+                    ) {
+                        "You have already booked this event"
+                    }
                 }
 
                 check(eventDoc.getString("status") == "approved") {
@@ -164,6 +169,124 @@ class FirebaseBookingRepository(
                     eventRef,
                     "bookedCount",
                     bookedCount + 1
+                )
+            }.await()
+
+            Result.success(Unit)
+
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+    override suspend fun cancelBooking(
+        eventId: String
+    ): Result<Unit> {
+
+        val uid = auth.currentUser?.uid
+            ?: return Result.failure(
+                IllegalStateException("Please sign in first")
+            )
+
+        if (eventId.isBlank()) {
+            return Result.failure(
+                IllegalArgumentException("Invalid event ID")
+            )
+        }
+
+        return try {
+            val eventRef = db.collection("events")
+                .document(eventId)
+
+            val bookingRef = eventRef.collection("bookings")
+                .document(uid)
+
+            val scheduleRef = db.collection("bookingSchedules")
+                .document(uid)
+
+            db.runTransaction { transaction ->
+
+                // Read all documents before writing.
+                val eventDoc = transaction.get(eventRef)
+                val bookingDoc = transaction.get(bookingRef)
+                val scheduleDoc = transaction.get(scheduleRef)
+
+                check(eventDoc.exists()) {
+                    "Event not found"
+                }
+
+                check(bookingDoc.exists()) {
+                    "Booking not found"
+                }
+
+                check(bookingDoc.getString("userId") == uid) {
+                    "Invalid booking owner"
+                }
+
+                check(bookingDoc.getString("status") == "confirmed") {
+                    "Booking is not confirmed"
+                }
+
+                val eventStart = eventDoc.getTimestamp("startTime")
+                    ?: error("Missing event start time")
+
+                val checkinOpensMillis =
+                    eventDoc.getTimestamp("checkinOpens")
+                        ?.toDate()?.time
+                        ?: (eventStart.toDate().time - 10 * 60 * 1000L)
+
+                check(System.currentTimeMillis() < checkinOpensMillis) {
+                    "Cancellation is closed"
+                }
+
+                val bookedCount = eventDoc.getLong("bookedCount")
+                    ?: error("Missing booked count")
+
+                check(bookedCount > 0) {
+                    "Invalid booked count"
+                }
+
+                check(scheduleDoc.exists()) {
+                    "Booking schedule not found"
+                }
+
+                val schedule = scheduleDoc.toObject(
+                    BookingSchedule::class.java
+                ) ?: error("Invalid booking schedule")
+
+                check(schedule.userId == uid) {
+                    "Invalid schedule owner"
+                }
+
+                check(schedule.confirmedEvents.any {
+                    it.eventId == eventId
+                }) {
+                    "Booking is missing from schedule"
+                }
+
+                val updatedEvents =
+                    schedule.confirmedEvents.filterNot {
+                        it.eventId == eventId
+                    }
+
+                // All three changes are atomic.
+                transaction.update(
+                    bookingRef,
+                    mapOf(
+                        "status" to "cancelled",
+                        "cancelledAt" to FieldValue.serverTimestamp()
+                    )
+                )
+
+                transaction.update(
+                    scheduleRef,
+                    "confirmedEvents",
+                    updatedEvents
+                )
+
+                transaction.update(
+                    eventRef,
+                    "bookedCount",
+                    bookedCount - 1
                 )
             }.await()
 

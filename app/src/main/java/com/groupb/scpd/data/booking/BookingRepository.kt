@@ -8,6 +8,7 @@ interface BookingRepository {
         maskedId: String
     ): Result<Unit>
 
+    suspend fun cancelBooking(
+        eventId: String
+    ): Result<Unit>
 }
-
-

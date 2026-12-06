@@ -48,7 +48,10 @@ fun DiscoverScreen(
                 }
 
                 errorMessage = null
-
+                android.util.Log.d(
+                    "DiscoverDebug",
+                    "Firestore IDs: ${snapshot?.documents?.map { it.id }}"
+                )
                 events = snapshot?.documents?.mapNotNull { doc ->
                     val start = doc.getTimestamp("startTime")
                         ?.toDate()?.time
@@ -76,9 +79,11 @@ fun DiscoverScreen(
                         bookingCutoffMillis = doc.getTimestamp("bookingCutoff")
                             ?.toDate()?.time ?: 0L
                     )
-
                 } ?: emptyList()
-
+                android.util.Log.d(
+                    "DiscoverDebug",
+                    "Loaded IDs: ${events.map { it.id }}"
+                )
                 isLoading = false
             }
 
