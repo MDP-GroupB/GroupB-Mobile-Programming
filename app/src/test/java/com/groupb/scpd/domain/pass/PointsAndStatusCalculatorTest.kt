@@ -14,8 +14,8 @@ class PointsAndStatusCalculatorTest {
                 id = "r1",
                 eventId = "e1",
                 eventTitle = "Workshop A",
-                eventEndMillis = 1_500_000L, // ended
-                eventPoints = 10,
+                eventEnd = 1_500_000L, // ended (+10)
+                points = 10,
                 rawStatus = "verified",
                 timestampMillis = 100L
             ),
@@ -23,19 +23,17 @@ class PointsAndStatusCalculatorTest {
                 id = "r2",
                 eventId = "e2",
                 eventTitle = "Workshop B",
-                eventEndMillis = 1_600_000L, // ended + reversed
-                eventPoints = 5,
+                eventEnd = 1_600_000L, // ended (+5), then reversed by 5 (-5)
+                points = 5,
                 rawStatus = "verified",
-                isReversed = true,
-                reversalReason = "Duplicate claim",
                 timestampMillis = 200L
             ),
             AttendanceRecordItem(
                 id = "r3",
                 eventId = "e3",
                 eventTitle = "Future Talk",
-                eventEndMillis = 3_000_000L, // not ended yet
-                eventPoints = 20,
+                eventEnd = 3_000_000L, // not ended yet
+                points = 20,
                 rawStatus = "verified",
                 timestampMillis = 300L
             ),
@@ -43,14 +41,28 @@ class PointsAndStatusCalculatorTest {
                 id = "r4",
                 eventId = "e4",
                 eventTitle = "Late Entry",
-                eventEndMillis = 1_400_000L,
-                eventPoints = 8,
+                eventEnd = 1_400_000L,
+                points = 8,
                 rawStatus = "needs_review", // not verified
                 timestampMillis = 400L
             )
         )
 
-        val summary = PointsAndStatusCalculator.calculatePoints(records, nowMillis = now)
+        val reversals = listOf(
+            PointReversalItem(
+                id = "rev1",
+                eventId = "e2",
+                points = 5,
+                reason = "Duplicate claim",
+                timestampMillis = 250L
+            )
+        )
+
+        val summary = PointsAndStatusCalculator.calculatePoints(
+            records = records,
+            nowMillis = now,
+            reversals = reversals
+        )
         assertEquals(10, summary.totalPoints)
         assertEquals(3, summary.history.size)
     }

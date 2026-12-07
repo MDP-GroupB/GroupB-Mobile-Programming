@@ -35,18 +35,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.groupb.scpd.ScpdApp
 import com.groupb.scpd.data.pass.ReviewRequestItem
 import com.groupb.scpd.di.AppContainer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
 fun ReviewerScreen(
     modifier: Modifier = Modifier,
-    appContainer: AppContainer? = null
+    appContainer: AppContainer = (LocalContext.current.applicationContext as ScpdApp).container
 ) {
-    val context = LocalContext.current
-    val container = remember(context, appContainer) { appContainer ?: AppContainer(context) }
-    val repository = container.attendanceAndPointsRepository
+    val repository = remember(appContainer) { appContainer.attendanceAndPointsRepository }
     val scope = rememberCoroutineScope()
 
     var refreshTrigger by remember { mutableIntStateOf(0) }
@@ -68,8 +68,10 @@ fun ReviewerScreen(
         }
         try {
             requests = repository.loadPendingReviews(reviewerUid)
-        } catch (e: Exception) {
-            statusMessage = "Failed to load requests: ${e.message ?: "Error"}"
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            statusMessage = "Couldn't load, check your connection."
         } finally {
             isLoading = false
         }
@@ -104,8 +106,10 @@ fun ReviewerScreen(
                                 rejectingTarget = null
                                 rejectReason = ""
                                 refreshTrigger++
-                            } catch (e: Exception) {
-                                statusMessage = "Reject failed: ${e.message}"
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                statusMessage = "Couldn't save, try again."
                             }
                         }
                     }
@@ -224,8 +228,10 @@ fun ReviewerScreen(
                                                 repository.confirmReview(item.documentPath, reviewerUid)
                                                 statusMessage = "Confirmed ${item.studentName}"
                                                 refreshTrigger++
-                                            } catch (e: Exception) {
-                                                statusMessage = "Confirm failed: ${e.message}"
+                                            } catch (e: CancellationException) {
+                                                throw e
+                                            } catch (_: Exception) {
+                                                statusMessage = "Couldn't save, try again."
                                             }
                                         }
                                     }

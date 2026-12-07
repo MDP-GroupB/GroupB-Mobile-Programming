@@ -19,16 +19,18 @@ class PassRepository(
 
     /**
      * Loads the user's upcoming/active confirmed booking (works offline via Firestore cache).
-     * Reads Firestore Timestamps safely via getTimestamp(...).
+     * Queries by userId only (no composite index required) and filters confirmed status in code.
      */
     suspend fun loadActiveBooking(uid: String, nowMillis: Long = System.currentTimeMillis()): ActivePassBooking? {
         val snapshot = firestore.collectionGroup("bookings")
             .whereEqualTo("userId", uid)
-            .whereEqualTo("status", "confirmed")
             .get()
             .await()
 
-        val items = snapshot.documents.map { doc ->
+        val items = snapshot.documents.mapNotNull { doc ->
+            val status = doc.getString("status") ?: "confirmed"
+            if (!status.equals("confirmed", ignoreCase = true)) return@mapNotNull null
+
             val eventId = doc.reference.parent.parent?.id ?: doc.id
             val booking = Booking(
                 userId = doc.getString("userId") ?: uid,
@@ -37,7 +39,7 @@ class PassRepository(
                 eventTitle = doc.getString("eventTitle") ?: "",
                 eventStart = doc.readMillis("eventStart"),
                 eventEnd = doc.readMillis("eventEnd"),
-                status = doc.getString("status") ?: "confirmed",
+                status = status,
                 bookedAt = doc.readNullableMillis("bookedAt"),
                 cancelledAt = doc.readNullableMillis("cancelledAt"),
                 slotHashes = (doc.get("slotHashes") as? List<*>)?.filterIsInstance<String>() ?: emptyList()

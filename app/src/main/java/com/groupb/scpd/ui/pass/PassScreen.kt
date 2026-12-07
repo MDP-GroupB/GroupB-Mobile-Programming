@@ -1,4 +1,5 @@
 package com.groupb.scpd.ui.pass
+import com.groupb.scpd.ScpdApp
 
 import android.app.Activity
 import android.content.Context
@@ -86,12 +87,11 @@ private sealed interface PassUiState {
 fun PassScreen(
     modifier: Modifier = Modifier,
     uidOverride: String? = null,
-    appContainer: AppContainer? = null
+    appContainer: AppContainer = (LocalContext.current.applicationContext as ScpdApp).container
 ) {
     val context = LocalContext.current
-    val container = remember(context, appContainer) { appContainer ?: AppContainer(context) }
-    val seedStore = container.seedStore
-    val repository = container.passRepository
+    val seedStore = remember(appContainer) { appContainer.seedStore }
+    val repository = remember(appContainer) { appContainer.passRepository }
 
     // Block screenshots and screen recording while viewing the pass
     DisposableEffect(context) {

@@ -4,6 +4,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.groupb.scpd.domain.pass.AttendanceRecordItem
+import com.groupb.scpd.domain.pass.PointReversalItem
 import com.groupb.scpd.domain.pass.PointsAndStatusCalculator
 import com.groupb.scpd.domain.pass.PointsSummary
 import kotlinx.coroutines.tasks.await
@@ -47,52 +48,98 @@ class AttendanceAndPointsRepository(
             .get()
             .await()
 
-        val reversalsByAttendanceId = mutableMapOf<String, String>()
-        val reversalsByEventId = mutableMapOf<String, String>()
-        for (revDoc in reversalsSnap.documents) {
-            val reason = revDoc.getString("reason")
-                ?: revDoc.getString("reversalReason")
-                ?: "Points reversed"
-            revDoc.getString("attendanceId")?.takeIf { it.isNotBlank() }?.let {
-                reversalsByAttendanceId[it] = reason
-            }
-            revDoc.getString("eventId")?.takeIf { it.isNotBlank() }?.let {
-                reversalsByEventId[it] = reason
+        val bookingsSnap = firestore.collectionGroup("bookings")
+            .whereEqualTo("userId", uid)
+            .get()
+            .await()
+
+        val titleByEventId = mutableMapOf<String, String>()
+        for (bookingDoc in bookingsSnap.documents) {
+            val bEventId = bookingDoc.reference.parent.parent?.id
+                ?: bookingDoc.getString("eventId")
+                ?: continue
+            val bTitle = bookingDoc.getString("eventTitle")?.trim().orEmpty()
+            if (bTitle.isNotEmpty() && !titleByEventId.containsKey(bEventId)) {
+                titleByEventId[bEventId] = bTitle
             }
         }
 
-        val items = attendanceSnap.documents.map { doc ->
+        val eventIdsToResolve = mutableSetOf<String>()
+        val rawRecords = attendanceSnap.documents.map { doc ->
             val eventId = doc.reference.parent.parent?.id
                 ?: doc.getString("eventId")
                 ?: doc.id
-
-            val reversalReason = reversalsByAttendanceId[doc.id] ?: reversalsByEventId[eventId]
-            val isReversed = reversalReason != null
-
-            val eventEndMillis = doc.readMillis("eventEnd")
-                .takeIf { it > 0L }
-                ?: doc.readMillis("eventEndMillis")
-
+            if (!titleByEventId.containsKey(eventId)) {
+                eventIdsToResolve.add(eventId)
+            }
+            val eventEnd = doc.readMillis("eventEnd")
             val timestampMillis = doc.readMillis("scannedAt")
                 .takeIf { it > 0L }
                 ?: doc.readMillis("updatedAt").takeIf { it > 0L }
                 ?: doc.readMillis("createdAt")
+            val points = (doc.getLong("points") ?: 0L).toInt()
 
-            AttendanceRecordItem(
-                id = doc.id,
-                eventId = eventId,
-                eventTitle = doc.getString("eventTitle")?.takeIf { it.isNotBlank() } ?: eventId,
-                eventEndMillis = eventEndMillis,
-                eventPoints = (doc.getLong("points") ?: doc.getLong("eventPoints") ?: 0L).toInt(),
-                rawStatus = doc.getString("status") ?: "pending",
-                rejectReason = doc.getString("rejectReason"),
-                isReversed = isReversed,
-                reversalReason = reversalReason,
-                timestampMillis = timestampMillis
+            Triple(
+                eventId,
+                doc.getString("eventTitle")?.trim()?.takeIf { it.isNotEmpty() },
+                AttendanceRecordItem(
+                    id = doc.id,
+                    eventId = eventId,
+                    eventTitle = eventId,
+                    eventEnd = eventEnd,
+                    points = points,
+                    rawStatus = doc.getString("status") ?: "pending",
+                    rejectReason = doc.getString("rejectReason"),
+                    timestampMillis = timestampMillis
+                )
             )
+        }
+
+        val reversals = reversalsSnap.documents.mapNotNull { revDoc ->
+            val eventId = revDoc.getString("eventId")?.trim()?.takeIf { it.isNotEmpty() }
+                ?: return@mapNotNull null
+            if (!titleByEventId.containsKey(eventId)) {
+                eventIdsToResolve.add(eventId)
+            }
+            val revPoints = (revDoc.getLong("points") ?: 0L).toInt()
+            val revTime = revDoc.readMillis("reversedAt")
+                .takeIf { it > 0L }
+                ?: revDoc.readMillis("createdAt")
+            PointReversalItem(
+                id = revDoc.id,
+                eventId = eventId,
+                points = revPoints,
+                reason = revDoc.getString("reason"),
+                timestampMillis = revTime
+            )
+        }
+
+        for (eventId in eventIdsToResolve) {
+            if (titleByEventId.containsKey(eventId)) continue
+            try {
+                val eventDoc = firestore.collection("events").document(eventId).get().await()
+                val title = eventDoc.getString("title")?.trim()
+                    ?: eventDoc.getString("eventTitle")?.trim()
+                if (!title.isNullOrEmpty()) {
+                    titleByEventId[eventId] = title
+                }
+            } catch (_: Exception) {
+                // Keep fallback title if event lookup fails
+            }
+        }
+
+        val items = rawRecords.map { (eventId, docTitle, item) ->
+            val resolvedTitle = docTitle
+                ?: titleByEventId[eventId]
+                ?: eventId
+            item.copy(eventTitle = resolvedTitle)
         }.sortedByDescending { it.timestampMillis }
 
-        val summary = PointsAndStatusCalculator.calculatePoints(items, nowMillis)
+        val summary = PointsAndStatusCalculator.calculatePoints(
+            records = items,
+            nowMillis = nowMillis,
+            reversals = reversals
+        )
         return StudentAttendanceOverview(records = items, pointsSummary = summary)
     }
 
@@ -100,7 +147,7 @@ class AttendanceAndPointsRepository(
      * Load review requests ONLY for approved events the reviewer can review:
      * 1. Event manager: users/{uid}.managedClubId -> events where clubId matches & status == "approved"
      * 2. President / VP: clubs where officerEmails contains user's email -> that club's approved events
-     * 3. Team reviewer: collection-group query on team where email == user's email && canReview == true -> parent approved event
+     * 3. Team reviewer: collection-group query on team where email == user's email -> filter canReview == true in code
      */
     suspend fun loadPendingReviews(reviewerUid: String): List<ReviewRequestItem> {
         val reviewableEvents = mutableMapOf<String, String>() // eventId -> eventTitle
@@ -141,8 +188,7 @@ class AttendanceAndPointsRepository(
             }
         }
 
-        // 3. Team reviewer: query collectionGroup("team") by lowercased email only (no composite index needed),
-        // then filter canReview == true in code.
+        // 3. Team reviewer: query collectionGroup("team") by lowercased email only, then filter canReview == true
         if (userEmail.isNotBlank()) {
             val teamSnap = firestore.collectionGroup("team")
                 .whereEqualTo("email", userEmail)
@@ -204,7 +250,7 @@ class AttendanceAndPointsRepository(
             mapOf(
                 "status" to "verified",
                 "reviewedBy" to reviewerUid,
-                "reviewedAt" to FieldValue.serverTimestamp(),
+                "reviewedAt" to FieldValue.serverTimestamp()
             )
         ).await()
     }

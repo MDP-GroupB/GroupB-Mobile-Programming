@@ -1,7 +1,5 @@
 package com.groupb.scpd.ui.pass
 
-import androidx.compose.ui.platform.LocalContext
-import com.groupb.scpd.di.AppContainer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,21 +28,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.groupb.scpd.data.pass.AttendanceAndPointsRepository
+import com.groupb.scpd.ScpdApp
 import com.groupb.scpd.data.pass.StudentAttendanceOverview
+import com.groupb.scpd.di.AppContainer
 import com.groupb.scpd.domain.pass.AttendanceStatusDisplay
+import kotlinx.coroutines.CancellationException
 
 @Composable
 fun PointsAndStatusScreen(
     modifier: Modifier = Modifier,
     uidOverride: String? = null,
-    appContainer: AppContainer? = null
+    appContainer: AppContainer = (LocalContext.current.applicationContext as ScpdApp).container
 ) {
-    val context = LocalContext.current
-    val container = remember(context, appContainer) { appContainer ?: AppContainer(context) }
-    val repository = container.attendanceAndPointsRepository
+    val repository = remember(appContainer) { appContainer.attendanceAndPointsRepository }
     var refreshTrigger by remember { mutableIntStateOf(0) }
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -61,8 +60,10 @@ fun PointsAndStatusScreen(
         }
         try {
             overview = repository.loadStudentOverview(uid)
-        } catch (e: Exception) {
-            errorMessage = "Could not load records: ${e.message ?: "Offline or permission error"}"
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            errorMessage = "Couldn't load, check your connection."
         } finally {
             isLoading = false
         }
@@ -187,7 +188,7 @@ fun PointsAndStatusScreen(
                                     )
                                 }
                                 Text(
-                                    text = "Event points: ${record.eventPoints}",
+                                    text = "Event points: ${record.points}",
                                     style = MaterialTheme.typography.bodySmall
                                 )
                                 if (status == AttendanceStatusDisplay.REJECTED && !record.rejectReason.isNullOrBlank()) {
