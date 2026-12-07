@@ -5,16 +5,12 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.groupb.scpd.data.AuthRepository
 import com.groupb.scpd.data.FirebaseAuthRepository
-import com.groupb.scpd.data.access.FirestoreScanAccessRepository
-import com.groupb.scpd.data.access.ScanAccessRepository
 import com.groupb.scpd.data.local.ScannerDatabase
 import com.groupb.scpd.data.proposal.FirestoreProposalRepository
 import com.groupb.scpd.data.proposal.ProposalDraftStore
 import com.groupb.scpd.data.proposal.ProposalRepository
 import com.groupb.scpd.data.scanner.FirestoreScannerRepository
 import com.groupb.scpd.data.scanner.ScannerRepository
-import com.groupb.scpd.data.team.FirestoreTeamRepository
-import com.groupb.scpd.data.team.TeamRepository
 import java.io.File
 
 /** Creates every repository once. Each area adds its own line here. Uses the application context only. */
@@ -42,16 +38,5 @@ class AppContainer(context: Context) {
             firestore = FirebaseFirestore.getInstance(),
             scannerDao = scannerDatabase.scannerDao()
         )
-    }
-
-    /** Area A: event teams (C3) and the student directory. */
-    val teamRepository: TeamRepository by lazy { FirestoreTeamRepository() }
-
-    /** Area A: decides whether Home shows Committee tools. */
-    val scanAccessRepository: ScanAccessRepository by lazy { FirestoreScanAccessRepository() }
-
-    /** Area A: run on sign-out so the next user on this phone starts clean (SQA fix). */
-    val clearLocalDataOnSignOut: suspend () -> Unit = {
-        scannerDatabase.scannerDao().clearDownloadedRosters()
     }
 }

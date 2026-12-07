@@ -38,6 +38,7 @@ private class FakeScanRepository : ScannerRepository {
 
     override fun observePendingAttendance(eventId: String): Flow<List<PendingAttendance>> = savedAttendance
     override fun currentScannerUid(): String = "committee_uid_1"
+    override suspend fun uploadPendingAttendance(): Int = 0
 }
 
 class ScanViewModelTest {
@@ -73,10 +74,16 @@ class ScanViewModelTest {
     }
 
     @Test
-    fun `valid pasted code shows student name and saves attendance`() = runTest {
+    fun `valid pasted code shows student name, saves attendance, and enqueues upload`() = runTest {
         val repo = setupRepo()
         val scanTime = checkinOpensMillis + 5_000L // slot 0
-        val vm = ScanViewModel(eventId, repo) { scanTime }
+        var uploadCalls = 0
+        val vm = ScanViewModel(
+            eventId = eventId,
+            repository = repo,
+            clockMillis = { scanTime },
+            enqueueUpload = { uploadCalls++ }
+        )
 
         val payload = CodeGenerator.buildQrPayload(secretSeed, eventId, studentUid, slot = 0)
         vm.onCodeInputChanged(payload)
@@ -88,6 +95,7 @@ class ScanViewModelTest {
         assertEquals("Ali Ahmad", result.studentName)
         assertEquals("202***89", result.maskedId)
         assertEquals(1, repo.savedAttendance.value.size)
+        assertEquals(1, uploadCalls)
         assertEquals("", vm.uiState.value.pastedCodeInput)
     }
 
@@ -95,7 +103,13 @@ class ScanViewModelTest {
     fun `scanning same student twice returns AlreadyRecorded without duplicate row`() = runTest {
         val repo = setupRepo()
         val scanTime = checkinOpensMillis + 5_000L
-        val vm = ScanViewModel(eventId, repo) { scanTime }
+        var uploadCalls = 0
+        val vm = ScanViewModel(
+            eventId = eventId,
+            repository = repo,
+            clockMillis = { scanTime },
+            enqueueUpload = { uploadCalls++ }
+        )
 
         val payload = CodeGenerator.buildQrPayload(secretSeed, eventId, studentUid, slot = 0)
         vm.onCodeInputChanged(payload)
@@ -107,13 +121,20 @@ class ScanViewModelTest {
         val result = vm.uiState.value.lastResult
         assertTrue(result is ScanResult.AlreadyRecorded)
         assertEquals(1, repo.savedAttendance.value.size)
+        assertEquals(1, uploadCalls)
     }
 
     @Test
     fun `wrong event payload returns WrongEvent and does not save`() = runTest {
         val repo = setupRepo()
         val scanTime = checkinOpensMillis + 5_000L
-        val vm = ScanViewModel(eventId, repo) { scanTime }
+        var uploadCalls = 0
+        val vm = ScanViewModel(
+            eventId = eventId,
+            repository = repo,
+            clockMillis = { scanTime },
+            enqueueUpload = { uploadCalls++ }
+        )
 
         val payload = CodeGenerator.buildQrPayload(secretSeed, "other_event", studentUid, slot = 0)
         vm.onCodeInputChanged(payload)
@@ -121,5 +142,6 @@ class ScanViewModelTest {
 
         assertEquals(ScanResult.WrongEvent, vm.uiState.value.lastResult)
         assertEquals(0, repo.savedAttendance.value.size)
+        assertEquals(0, uploadCalls)
     }
 }

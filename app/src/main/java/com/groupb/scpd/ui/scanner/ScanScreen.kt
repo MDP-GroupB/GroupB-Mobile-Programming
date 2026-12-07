@@ -47,6 +47,7 @@ fun ScanScreen(
         uiState = uiState,
         onCodeInputChanged = viewModel::onCodeInputChanged,
         onVerifyClick = viewModel::verifyPastedCode,
+        onSyncNow = viewModel::syncNow,
         onBack = onBack,
         modifier = modifier
     )
@@ -58,8 +59,16 @@ fun ScanContent(
     onCodeInputChanged: (String) -> Unit,
     onVerifyClick: () -> Unit,
     onBack: () -> Unit,
+    onSyncNow: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val pendingCount = uiState.recentScans.count { it.syncState == "PENDING" }
+    val verifiedCount = uiState.recentScans.count {
+        it.syncState == "SYNCED_VERIFIED" || it.syncState == "SYNCED_NEEDS_REVIEW"
+    }
+    val duplicateCount = uiState.recentScans.count { it.syncState == "DUPLICATE" }
+    val rejectedCount = uiState.recentScans.count { it.syncState == "REJECTED" }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -131,10 +140,29 @@ fun ScanContent(
 
         Spacer(modifier = Modifier.height(4.dp))
 
-        Text(
-            text = "Saved offline on this device (${uiState.recentScans.size})",
-            style = MaterialTheme.typography.titleMedium
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Attendance scans (${uiState.recentScans.size})",
+                style = MaterialTheme.typography.titleMedium
+            )
+            if (pendingCount > 0) {
+                OutlinedButton(onClick = onSyncNow) {
+                    Text("Sync now ($pendingCount)")
+                }
+            }
+        }
+
+        if (uiState.recentScans.isNotEmpty()) {
+            Text(
+                text = "Pending: $pendingCount · Uploaded: $verifiedCount · Duplicate: $duplicateCount · Rejected: $rejectedCount",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
 
         if (uiState.recentScans.isEmpty()) {
             Text(
@@ -148,6 +176,7 @@ fun ScanContent(
                 modifier = Modifier.weight(1f)
             ) {
                 items(uiState.recentScans, key = { "${it.eventId}_${it.userId}" }) { record ->
+                    val (statusLabel, statusColor) = syncStateBadge(record.syncState)
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier
@@ -167,9 +196,9 @@ fun ScanContent(
                                 )
                             }
                             Text(
-                                text = record.syncState,
+                                text = statusLabel,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
+                                color = statusColor
                             )
                         }
                     }
@@ -177,6 +206,16 @@ fun ScanContent(
             }
         }
     }
+}
+
+@Composable
+private fun syncStateBadge(syncState: String): Pair<String, Color> = when (syncState) {
+    "PENDING" -> "Pending upload" to MaterialTheme.colorScheme.secondary
+    "SYNCED_VERIFIED" -> "Verified" to Color(0xFF1B7A3E)
+    "SYNCED_NEEDS_REVIEW" -> "Needs review" to Color(0xFFB26A00)
+    "DUPLICATE" -> "Duplicate" to MaterialTheme.colorScheme.onSurfaceVariant
+    "REJECTED" -> "Rejected" to MaterialTheme.colorScheme.error
+    else -> syncState to MaterialTheme.colorScheme.primary
 }
 
 @Composable
