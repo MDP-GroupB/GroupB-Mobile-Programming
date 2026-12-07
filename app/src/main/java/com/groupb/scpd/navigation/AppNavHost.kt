@@ -6,13 +6,17 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.groupb.scpd.ui.booking.DiscoverScreen
 import com.groupb.scpd.ui.common.PlaceholderScreen
 import com.groupb.scpd.ui.home.HomeScreen
 import com.groupb.scpd.ui.pass.PassScreen
+import com.groupb.scpd.ui.proposal.ManageEventsRoute
+import com.groupb.scpd.ui.proposal.ProposalFormRoute
 import com.groupb.scpd.ui.scanner.PrepareScannerScreen
 import com.groupb.scpd.ui.signin.SignInScreen
 import com.groupb.scpd.ui.signin.SignInViewModel
@@ -94,8 +98,39 @@ fun AppNavHost(
             DiscoverScreen()
         }
 
+        // Area A: Manage events (C2). Lists the club's proposals; opens the form for new or editable ones.
         composable(Routes.CLUB_HOME) {
-            PlaceholderScreen("Manage events: coming in the final release")
+            val clubId = profile?.managedClubId
+            if (clubId == null) {
+                LaunchedEffect(Unit) { goToSignIn() }   // only event managers can manage events
+            } else {
+                ManageEventsRoute(
+                    clubId = clubId,
+                    onNewProposal = { navController.navigate(Routes.PROPOSAL_FORM) },
+                    onOpenProposal = { id -> navController.navigate("${Routes.PROPOSAL_FORM}?proposalId=$id") },
+                )
+            }
+        }
+
+        // Area A: the proposal form. proposalId is empty for a new proposal.
+        composable(
+            route = "${Routes.PROPOSAL_FORM}?proposalId={proposalId}",
+            arguments = listOf(navArgument("proposalId") {
+                type = NavType.StringType
+                nullable = true
+                defaultValue = null
+            }),
+        ) { entry ->
+            val clubId = profile?.managedClubId
+            if (clubId == null) {
+                LaunchedEffect(Unit) { goToSignIn() }   // only event managers can write proposals
+            } else {
+                ProposalFormRoute(
+                    clubId = clubId,
+                    proposalId = entry.arguments?.getString("proposalId"),
+                    onDone = { navController.popBackStack() },
+                )
+            }
         }
 
         composable(Routes.SCANNER_HOME) {
