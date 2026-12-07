@@ -202,7 +202,6 @@ class AttendanceAndPointsRepository(
                 "status" to "verified",
                 "reviewedBy" to reviewerUid,
                 "reviewedAt" to FieldValue.serverTimestamp(),
-                "rejectReason" to null
             )
         ).await()
     }
