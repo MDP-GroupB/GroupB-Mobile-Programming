@@ -3,6 +3,8 @@ package com.groupb.scpd.navigation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
@@ -11,22 +13,30 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.groupb.scpd.ScpdApp
 import com.groupb.scpd.ui.booking.DiscoverScreen
-import com.groupb.scpd.ui.common.PlaceholderScreen
 import com.groupb.scpd.ui.home.HomeScreen
+import com.groupb.scpd.ui.home.HomeViewModel
 import com.groupb.scpd.ui.pass.PassScreen
+import com.groupb.scpd.ui.pass.PointsAndStatusScreen
+import com.groupb.scpd.ui.pass.ReviewerScreen
 import com.groupb.scpd.ui.proposal.ManageEventsRoute
 import com.groupb.scpd.ui.proposal.ProposalFormRoute
 import com.groupb.scpd.ui.scanner.PrepareScannerScreen
+import com.groupb.scpd.ui.scanner.ScanScreen
 import com.groupb.scpd.ui.signin.SignInScreen
 import com.groupb.scpd.ui.signin.SignInViewModel
-import com.groupb.scpd.ui.scanner.ScanScreen
 import com.groupb.scpd.ui.team.EventTeamRoute
 
 @Composable
 fun AppNavHost(
     navController: NavHostController = rememberNavController()
 ) {
+    val context = LocalContext.current
+    val appContainer = remember(context) {
+        (context.applicationContext as ScpdApp).container
+    }
+
     val signInViewModel: SignInViewModel =
         viewModel(factory = SignInViewModel.Factory)
 
@@ -74,8 +84,15 @@ fun AppNavHost(
                     goToSignIn()
                 }
             } else {
+                // Which committee tools this user may open (Area A, R6): checked once per sign-in.
+                val homeViewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory)
+                val homeState by homeViewModel.state.collectAsStateWithLifecycle()
+                LaunchedEffect(profile) { homeViewModel.start(profile) }
+
                 HomeScreen(
                     profile = profile,
+                    canScan = homeState.canScan,
+                    canReview = homeState.canReview,
                     onDiscover = {
                         navController.navigate(Routes.STUDENT_HOME)
                     },
@@ -90,7 +107,13 @@ fun AppNavHost(
                     },
                     onSignOut = {
                         signInViewModel.signOut()
-                    }
+                    },
+                    onPoints = {
+                        navController.navigate(Routes.POINTS)
+                    },
+                    onReviewer = {
+                        navController.navigate(Routes.REVIEWER)
+                    },
                 )
             }
         }
@@ -135,7 +158,6 @@ fun AppNavHost(
             }
         }
 
-
         // Area A: Event team (C3). Only event managers; the rules also check it is their club's event.
         composable(Routes.EVENT_TEAM) { entry ->
             if (profile?.managedClubId == null) {
@@ -165,7 +187,15 @@ fun AppNavHost(
         }
 
         composable(Routes.PASS) {
-            PassScreen()
+            PassScreen(appContainer = appContainer)
+        }
+
+        composable(Routes.POINTS) {
+            PointsAndStatusScreen(appContainer = appContainer)
+        }
+
+        composable(Routes.REVIEWER) {
+            ReviewerScreen(appContainer = appContainer)
         }
     }
 }
