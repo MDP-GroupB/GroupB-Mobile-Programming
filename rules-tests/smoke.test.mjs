@@ -1,4 +1,4 @@
-// Step 35: proves the test set-up works. The full rules tests come in step 36.
+// Proves the test set-up works. The full rules tests come in step 36.
 import { after, before, beforeEach, test } from 'node:test';
 import { assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { collection, getDocs } from 'firebase/firestore';
