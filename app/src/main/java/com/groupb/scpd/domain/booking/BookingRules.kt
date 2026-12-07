@@ -22,18 +22,4 @@ object BookingRules {
     ): Boolean {
         return currentTimeMillis < eventStartMillis - CUTOFF_MILLIS
     }
-
-    // Check whether a new event conflicts with
-    // any existing confirmed booking.
-    // Cancelled bookings do not block new bookings.
-    fun hasConfirmedBookingClash(
-        newEvent: Event,
-        existingBookings: List<Booking>
-    ): Boolean {
-        return existingBookings.any { booking ->
-            booking.status == "confirmed" &&
-                    newEvent.startTimeMillis < booking.eventEnd &&
-                    booking.eventStart < newEvent.endTimeMillis
-        }
-    }
 }

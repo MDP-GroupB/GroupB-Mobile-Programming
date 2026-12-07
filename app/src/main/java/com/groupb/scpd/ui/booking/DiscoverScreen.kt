@@ -11,86 +11,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.google.firebase.firestore.FirebaseFirestore
 import com.groupb.scpd.domain.booking.Event
 import java.text.DateFormat
 import java.util.Date
 import java.util.TimeZone
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 @Composable
 fun DiscoverScreen(
+    viewModel: DiscoverViewModel,
     onEventClick: (Event) -> Unit
 ) {
+
     var searchQuery by remember { mutableStateOf("") }
     var selectedClub by remember {
         mutableStateOf("All clubs")
     }
 
-    var events by remember {
-        mutableStateOf<List<Event>>(emptyList())
-    }
+    val uiState by viewModel.state.collectAsStateWithLifecycle()
 
-    var isLoading by remember { mutableStateOf(true) }
-    var errorMessage by remember {
-        mutableStateOf<String?>(null)
-    }
-
-    // Load approved events from Firestore.
-    DisposableEffect(Unit) {
-        val listener = FirebaseFirestore.getInstance()
-            .collection("events")
-            .whereEqualTo("status", "approved")
-            .addSnapshotListener { snapshot, error ->
-
-                if (error != null) {
-                    errorMessage = error.message
-                    isLoading = false
-                    return@addSnapshotListener
-                }
-
-                errorMessage = null
-                android.util.Log.d(
-                    "DiscoverDebug",
-                    "Firestore IDs: ${snapshot?.documents?.map { it.id }}"
-                )
-                events = snapshot?.documents?.mapNotNull { doc ->
-                    val start = doc.getTimestamp("startTime")
-                        ?.toDate()?.time
-                        ?: return@mapNotNull null
-
-                    val end = doc.getTimestamp("endTime")
-                        ?.toDate()?.time
-                        ?: return@mapNotNull null
-
-                    Event(
-                        id = doc.id,
-                        clubId = doc.getString("clubId") ?: "",
-                        clubName = doc.getString("clubName") ?: "",
-                        title = doc.getString("title") ?: "",
-                        description = doc.getString("description") ?: "",
-                        venue = doc.getString("venue") ?: "",
-                        startTimeMillis = start,
-                        endTimeMillis = end,
-                        capacity = doc.getLong("capacity")
-                            ?.toInt() ?: 0,
-                        bookedCount = doc.getLong("bookedCount")
-                            ?.toInt() ?: 0,
-                        points = doc.getLong("points")?.toInt(),
-                        status = doc.getString("status") ?: "",
-                        bookingCutoffMillis = doc.getTimestamp("bookingCutoff")
-                            ?.toDate()?.time ?: 0L
-                    )
-                } ?: emptyList()
-                android.util.Log.d(
-                    "DiscoverDebug",
-                    "Loaded IDs: ${events.map { it.id }}"
-                )
-                isLoading = false
-            }
-
-        onDispose {
-            listener.remove()
-        }
-    }
+    val events = uiState.events
+    val isLoading = uiState.isLoading
+    val errorMessage = uiState.errorMessage
 
     val clubs = listOf("All clubs") +
             events.map { it.clubName }.distinct().sorted()

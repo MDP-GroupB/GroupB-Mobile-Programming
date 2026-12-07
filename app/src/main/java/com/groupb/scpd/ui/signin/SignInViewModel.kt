@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import java.io.IOException
-import android.util.Log
 /** Everything the sign-in screen shows. */
 data class SignInUiState(
     val email: String = "",
@@ -50,9 +49,6 @@ class SignInViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {
-                runCatching {
-                    Log.e("BookingLoginDebug", "Network error", e)
-                }
                 _state.update {
                     it.copy(
                         loading = false,
@@ -60,9 +56,6 @@ class SignInViewModel(
                     )
                 }
             } catch (e: Exception) {
-                runCatching {
-                    Log.e("BookingLoginDebug", "Sign-in error", e)
-                }
                 _state.update {
                     it.copy(
                         loading = false,

@@ -7,8 +7,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -18,101 +16,29 @@ import androidx.compose.ui.platform.LocalContext
 import com.groupb.scpd.ScpdApp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-private data class BookedEventItem(
-    val id: String,
-    val title: String,
-    val venue: String,
-    val startMillis: Long
-)
-
+import com.groupb.scpd.domain.booking.BookedEvent
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 @Composable
 fun MyBookingsScreen(
+    viewModel: MyBookingsViewModel,
     onBack: () -> Unit
 ) {
-    val uid = FirebaseAuth.getInstance().currentUser?.uid
     val app = LocalContext.current.applicationContext as ScpdApp
-    val bookingRepository = remember(app) {
-        app.container.bookingRepository
-    }
-    val scope = rememberCoroutineScope()
 
-    var pendingCancel by remember(uid) {
-        mutableStateOf<BookedEventItem?>(null)
-    }
-    var cancellingId by remember(uid) {
-        mutableStateOf<String?>(null)
-    }
-    var cancellationMessage by remember(uid) {
-        mutableStateOf<String?>(null)
-    }
-    var bookings by remember(uid) {
-        mutableStateOf<List<BookedEventItem>>(emptyList())
-    }
-    var isLoading by remember(uid) { mutableStateOf(true) }
-    var errorMessage by remember(uid) {
-        mutableStateOf<String?>(null)
+    val uiState by viewModel.state.collectAsStateWithLifecycle()
+
+    val bookings = uiState.bookings
+    val isLoading = uiState.isLoading
+    val errorMessage = uiState.errorMessage
+    val cancellingId = uiState.cancellingId
+    val cancellationMessage = uiState.cancellationMessage
+
+    var pendingCancel by remember {
+        mutableStateOf<BookedEvent?>(null)
     }
 
-    LaunchedEffect(uid) {
-        isLoading = true
-        errorMessage = null
-        bookings = emptyList()
+    // 原来的 Column(...) 从这里继续
 
-        if (uid == null) {
-            errorMessage = "Please sign in first."
-            isLoading = false
-            return@LaunchedEffect
-        }
-
-        try {
-            val db = FirebaseFirestore.getInstance()
-
-            val schedule = db.collection("bookingSchedules")
-                .document(uid)
-                .get()
-                .await()
-
-            val entries =
-                (schedule.get("confirmedEvents") as? List<*>)
-                    ?.mapNotNull { it as? Map<*, *> }
-                    ?: emptyList()
-
-            val loaded = mutableListOf<BookedEventItem>()
-
-            for (entry in entries) {
-                val eventId = entry["eventId"] as? String
-                    ?: continue
-
-                val eventDoc = db.collection("events")
-                    .document(eventId)
-                    .get()
-                    .await()
-
-                val fallbackStart =
-                    (entry["startTimeMillis"] as? Number)
-                        ?.toLong() ?: 0L
-
-                loaded.add(
-                    BookedEventItem(
-                        id = eventId,
-                        title = eventDoc.getString("title")
-                            ?: eventId,
-                        venue = eventDoc.getString("venue")
-                            ?: "Unknown venue",
-                        startMillis = eventDoc
-                            .getTimestamp("startTime")
-                            ?.toDate()?.time ?: fallbackStart
-                    )
-                )
-            }
-
-            bookings = loaded.sortedBy { it.startMillis }
-        } catch (e: Exception) {
-            errorMessage = e.message ?: "Failed to load bookings."
-        } finally {
-            isLoading = false
-        }
-    }
 
     Column(
         modifier = Modifier
@@ -213,45 +139,18 @@ fun MyBookingsScreen(
             text = {
                 Text("Cancel ${selectedBooking.title}?")
             },
+
             confirmButton = {
                 TextButton(
                     onClick = {
                         pendingCancel = null
-                        cancellingId = selectedBooking.id
-                        cancellationMessage = null
-
-                        scope.launch {
-                            try {
-                                val result = bookingRepository.cancelBooking(
-                                    selectedBooking.id
-                                )
-                                result.fold(
-                                    onSuccess = {
-                                        bookings = bookings.filterNot {
-                                            it.id == selectedBooking.id
-                                        }
-                                        cancellationMessage =
-                                            "Booking cancelled."
-                                    },
-                                    onFailure = {
-                                        cancellationMessage =
-                                            "Cancellation failed: ${it.message}"
-                                    }
-                                )
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                cancellationMessage =
-                                    "Cancellation failed: ${e.message}"
-                            } finally {
-                                cancellingId = null
-                            }
-                        }
+                        viewModel.cancelBooking(selectedBooking.id)
                     }
                 ) {
                     Text("Confirm")
                 }
             },
+
             dismissButton = {
                 TextButton(
                     onClick = {

@@ -16,19 +16,28 @@ import com.groupb.scpd.ui.pass.PassScreen
 import com.groupb.scpd.ui.scanner.PrepareScannerScreen
 import com.groupb.scpd.ui.signin.SignInScreen
 import com.groupb.scpd.ui.signin.SignInViewModel
+import com.groupb.scpd.ui.scanner.ScanScreen
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
+import com.groupb.scpd.ScpdApp
 import com.groupb.scpd.domain.booking.Event
 import com.groupb.scpd.ui.booking.EventDetailsScreen
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.runtime.rememberCoroutineScope
-import com.groupb.scpd.ScpdApp
+import com.groupb.scpd.ui.booking.MyBookingsScreen
+import com.groupb.scpd.ui.proposal.ManageEventsRoute
+import com.groupb.scpd.ui.proposal.ProposalFormRoute
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import com.groupb.scpd.ui.booking.MyBookingsScreen
-import com.groupb.scpd.ui.scanner.ScanScreen
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import com.groupb.scpd.ui.booking.DiscoverViewModel
+import com.groupb.scpd.ui.booking.MyBookingsViewModel
 @Composable
 fun AppNavHost(
     navController: NavHostController = rememberNavController()
@@ -38,10 +47,13 @@ fun AppNavHost(
 
     val signInState by signInViewModel.state.collectAsStateWithLifecycle()
     val profile = signInState.profile
+
     val app = LocalContext.current.applicationContext as ScpdApp
+
     val bookingRepository = remember(app) {
         app.container.bookingRepository
     }
+
     val bookingScope = rememberCoroutineScope()
 
     fun goToSignIn() {
@@ -90,9 +102,11 @@ fun AppNavHost(
                     onDiscover = {
                         navController.navigate(Routes.STUDENT_HOME)
                     },
+
                     onMyBookings = {
                         navController.navigate(Routes.MY_BOOKINGS)
                     },
+
                     onPass = {
                         navController.navigate(Routes.PASS)
                     },
@@ -110,12 +124,25 @@ fun AppNavHost(
         }
 
         composable(Routes.MY_BOOKINGS) {
+            val myBookingsViewModel: MyBookingsViewModel = viewModel(
+                factory = object : ViewModelProvider.Factory {
+                    @Suppress("UNCHECKED_CAST")
+                    override fun <T : ViewModel> create(
+                        modelClass: Class<T>
+                    ): T {
+                        return MyBookingsViewModel(bookingRepository) as T
+                    }
+                }
+            )
+
             MyBookingsScreen(
+                viewModel = myBookingsViewModel,
                 onBack = {
                     navController.popBackStack()
                 }
             )
         }
+
 
 
 
@@ -147,13 +174,27 @@ fun AppNavHost(
             val event = selectedEvent
 
             if (event == null) {
+                val discoverViewModel: DiscoverViewModel = viewModel(
+                    factory = object : ViewModelProvider.Factory {
+                        @Suppress("UNCHECKED_CAST")
+                        override fun <T : ViewModel> create(
+                            modelClass: Class<T>
+                        ): T {
+                            return DiscoverViewModel(bookingRepository) as T
+                        }
+                    }
+                )
+
                 DiscoverScreen(
+                    viewModel = discoverViewModel,
                     onEventClick = {
                         selectedEvent = it
                         bookingMessage = null
                     }
                 )
-            } else {
+            }
+
+           else {
                 EventDetailsScreen(
                     event = event,
 
@@ -196,7 +237,13 @@ fun AppNavHost(
                                         throw e
                                     } catch (e: Exception) {
                                         bookingMessage =
-                                            e.message ?: "Booking failed."
+                                            when {
+                                                e.message?.contains("closed", ignoreCase = true) == true ->
+                                                    "Booking has closed."
+                                                else ->
+                                                    "Can't complete booking. Please try again."
+                                            }
+
                                     } finally {
                                         isBooking = false
                                     }
@@ -213,6 +260,54 @@ fun AppNavHost(
         }
 
 
+        // Area A: Manage events
+        composable(Routes.CLUB_HOME) {
+            val clubId = profile?.managedClubId
+            if (clubId == null) {
+                LaunchedEffect(Unit) {
+                    goToSignIn()
+                }
+            } else {
+                ManageEventsRoute(
+                    clubId = clubId,
+                    onNewProposal = {
+                        navController.navigate(Routes.PROPOSAL_FORM)
+                    },
+                    onOpenProposal = { id ->
+                        navController.navigate(
+                            "${Routes.PROPOSAL_FORM}?proposalId=$id"
+                        )
+                    }
+                )
+            }
+        }
+
+        // Area A: Proposal form
+        composable(
+            route = "${Routes.PROPOSAL_FORM}?proposalId={proposalId}",
+            arguments = listOf(navArgument("proposalId") {
+                type = NavType.StringType
+                nullable = true
+                defaultValue = null
+            })
+        ) { entry ->
+            val clubId = profile?.managedClubId
+            if (clubId == null) {
+                LaunchedEffect(Unit) {
+                    goToSignIn()
+                }
+            } else {
+                ProposalFormRoute(
+                    clubId = clubId,
+                    proposalId = entry.arguments?.getString("proposalId"),
+                    onDone = {
+                        navController.popBackStack()
+                    }
+                )
+            }
+        }
+
+
         composable(Routes.SCANNER_HOME) {
             PrepareScannerScreen(
                 onStartScanning = { eventId ->
@@ -222,14 +317,10 @@ fun AppNavHost(
         }
 
         composable(Routes.SCAN) { backStackEntry ->
-            val eventId =
-                backStackEntry.arguments?.getString("eventId").orEmpty()
-
+            val eventId = backStackEntry.arguments?.getString("eventId").orEmpty()
             ScanScreen(
                 eventId = eventId,
-                onBack = {
-                    navController.popBackStack()
-                }
+                onBack = { navController.popBackStack() }
             )
         }
 

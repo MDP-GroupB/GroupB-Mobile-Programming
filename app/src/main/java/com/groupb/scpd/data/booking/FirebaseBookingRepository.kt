@@ -4,6 +4,14 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.CancellationException
+
+import com.groupb.scpd.domain.booking.Event
+import com.groupb.scpd.domain.booking.BookedEvent
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.channels.awaitClose
+import com.groupb.scpd.domain.booking.BookingRules
 
 class FirebaseBookingRepository(
     private val db: FirebaseFirestore =
@@ -11,6 +19,92 @@ class FirebaseBookingRepository(
     private val auth: FirebaseAuth =
         FirebaseAuth.getInstance()
 ) : BookingRepository {
+    override fun approvedEvents(): Flow<List<Event>> = callbackFlow {
+        val listener = db.collection("events")
+            .whereEqualTo("status", "approved")
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    close(error)
+                    return@addSnapshotListener
+                }
+
+                val events = snapshot?.documents?.mapNotNull { doc ->
+                    val start = doc.getTimestamp("startTime")
+                        ?.toDate()?.time
+                        ?: return@mapNotNull null
+
+                    val end = doc.getTimestamp("endTime")
+                        ?.toDate()?.time
+                        ?: return@mapNotNull null
+
+                    Event(
+                        id = doc.id,
+                        clubId = doc.getString("clubId") ?: "",
+                        clubName = doc.getString("clubName") ?: "",
+                        title = doc.getString("title") ?: "",
+                        description = doc.getString("description") ?: "",
+                        venue = doc.getString("venue") ?: "",
+                        startTimeMillis = start,
+                        endTimeMillis = end,
+                        capacity = doc.getLong("capacity")?.toInt() ?: 0,
+                        bookedCount = doc.getLong("bookedCount")?.toInt() ?: 0,
+                        points = doc.getLong("points")?.toInt(),
+                        status = doc.getString("status") ?: "",
+                        bookingCutoffMillis = doc.getTimestamp("bookingCutoff")
+                            ?.toDate()?.time ?: 0L
+                    )
+                } ?: emptyList()
+
+                trySend(events)
+            }
+
+        awaitClose {
+            listener.remove()
+        }
+    }
+
+    override suspend fun myBookings(): List<BookedEvent> {
+        val uid = auth.currentUser?.uid
+            ?: throw IllegalStateException("Please sign in first.")
+
+        val schedule = db.collection("bookingSchedules")
+            .document(uid)
+            .get()
+            .await()
+
+        val entries = (schedule.get("confirmedEvents") as? List<*>)
+            ?.mapNotNull { it as? Map<*, *> }
+            ?: emptyList()
+
+        val loaded = mutableListOf<BookedEvent>()
+
+        for (entry in entries) {
+            val eventId = entry["eventId"] as? String
+                ?: continue
+
+            val eventDoc = db.collection("events")
+                .document(eventId)
+                .get()
+                .await()
+
+            val fallbackStart =
+                (entry["startTimeMillis"] as? Number)
+                    ?.toLong() ?: 0L
+
+            loaded.add(
+                BookedEvent(
+                    id = eventId,
+                    title = eventDoc.getString("title") ?: eventId,
+                    venue = eventDoc.getString("venue")
+                        ?: "Unknown venue",
+                    startMillis = eventDoc.getTimestamp("startTime")
+                        ?.toDate()?.time ?: fallbackStart
+                )
+            )
+        }
+
+        return loaded.sortedBy { it.startMillis }
+    }
 
     override suspend fun bookEvent(
         eventId: String,
@@ -80,20 +174,23 @@ class FirebaseBookingRepository(
                     "This event is fully booked"
                 }
 
-                val cutoff = eventDoc.getTimestamp("bookingCutoff")
-                    ?: error("Missing booking cutoff")
-
-                val now = System.currentTimeMillis()
-
-                check(now < cutoff.toDate().time) {
-                    "Booking has closed"
-                }
-
                 val start = eventDoc.getTimestamp("startTime")
                     ?: error("Missing event start time")
 
                 val end = eventDoc.getTimestamp("endTime")
                     ?: error("Missing event end time")
+
+                val now = System.currentTimeMillis()
+
+                check(
+                    BookingRules.isBookingOpen(
+                        currentTimeMillis = now,
+                        eventStartMillis = start.toDate().time
+                    )
+                ) {
+                    "Booking has closed"
+                }
+
 
                 // Create an empty schedule for first-time users.
                 // Existing users retain their stored schedule.
@@ -119,11 +216,19 @@ class FirebaseBookingRepository(
                     "Invalid event time"
                 }
 
-                val hasConflict =
-                    schedule.confirmedEvents.any { booked ->
-                        startMillis < booked.endTimeMillis &&
-                                booked.startTimeMillis < endMillis
+                val hasConflict = BookingRules.hasTimeClash(
+                    newEvent = Event(
+                        startTimeMillis = startMillis,
+                        endTimeMillis = endMillis
+                    ),
+                    bookedEvents = schedule.confirmedEvents.map { booked ->
+                        Event(
+                            startTimeMillis = booked.startTimeMillis,
+                            endTimeMillis = booked.endTimeMillis
+                        )
                     }
+                )
+
 
                 check(!hasConflict) {
                     "You already have a booking at this time"
@@ -174,6 +279,8 @@ class FirebaseBookingRepository(
 
             Result.success(Unit)
 
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -229,14 +336,15 @@ class FirebaseBookingRepository(
                 val eventStart = eventDoc.getTimestamp("startTime")
                     ?: error("Missing event start time")
 
-                val checkinOpensMillis =
-                    eventDoc.getTimestamp("checkinOpens")
+                val cancellationCutoffMillis =
+                    eventDoc.getTimestamp("bookingCutoff")
                         ?.toDate()?.time
-                        ?: (eventStart.toDate().time - 10 * 60 * 1000L)
+                        ?: error("Missing booking cutoff")
 
-                check(System.currentTimeMillis() < checkinOpensMillis) {
+                check(System.currentTimeMillis() < cancellationCutoffMillis) {
                     "Cancellation is closed"
                 }
+
 
                 val bookedCount = eventDoc.getLong("bookedCount")
                     ?: error("Missing booked count")
@@ -292,6 +400,8 @@ class FirebaseBookingRepository(
 
             Result.success(Unit)
 
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
