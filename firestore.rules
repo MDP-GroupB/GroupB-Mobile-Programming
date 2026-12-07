@@ -67,6 +67,59 @@ service cloud.firestore {
       );
     }
 
+        // ================= Booking checks (S3 to S6) =================
+        // A booking and the event's bookedCount always change together, in one transaction:
+        // book = booking confirmed + count +1; cancel = booking cancelled + count -1.
+        // Both only before the T-15 cut-off, worked out from startTime like the scanner does.
+        function eventPath(eventId) {
+          return /databases/$(database)/documents/events/$(eventId);
+        }
+
+        function myBookingPath(eventId) {
+          return /databases/$(database)/documents/events/$(eventId)/bookings/$(request.auth.uid);
+        }
+
+        function beforeCutoff(event) {
+          return request.time < event.startTime - duration.value(15, 'm');
+        }
+
+        // In this same write, the approved event's count goes up by exactly one, never above capacity.
+        function countGoesUp(eventId) {
+          let before = get(eventPath(eventId)).data;
+          let after = getAfter(eventPath(eventId)).data;
+          return before.status == 'approved'
+            && beforeCutoff(before)
+            && after.bookedCount == before.bookedCount + 1
+            && after.bookedCount <= before.capacity;
+        }
+
+        // In this same write, the count goes down by exactly one.
+        function countGoesDown(eventId) {
+          let before = get(eventPath(eventId)).data;
+          let after = getAfter(eventPath(eventId)).data;
+          return beforeCutoff(before)
+            && after.bookedCount == before.bookedCount - 1;
+        }
+
+        // A new booking (or booking again after cancelling), exactly as the booking screen saves it.
+        // Name and masked ID come from the student's own profile, so nobody can book under another name.
+        function validNewBooking(eventId, uid) {
+          let d = request.resource.data;
+          let event = get(eventPath(eventId)).data;
+          return d.keys().hasOnly(['userId', 'studentName', 'maskedId', 'eventTitle', 'eventStart', 'eventEnd',
+                'status', 'bookedAt', 'cancelledAt', 'slotHashes'])
+            && d.userId == uid
+            && d.studentName == me().get('name', '')
+            && d.maskedId == me().get('maskedId', '')
+            && d.eventTitle == event.title
+            && d.eventStart == event.startTime
+            && d.eventEnd == event.endTime
+            && d.status == 'confirmed'
+            && d.bookedAt == request.time
+            && d.get('cancelledAt', null) == null
+            && d.slotHashes is list && d.slotHashes.size() == 120;
+        }
+
     // ================= Attendance checks (Part 1 cheating rows) =================
     // An attendance record is stored only if everything in it is true. The scanner checks the
     // same things on the phone; these rules stop a changed app or a hand-made request.
@@ -227,17 +280,22 @@ service cloud.firestore {
         && !changedKeys().hasAny(['clubId', 'createdBy', 'createdAt', 'bookedCount',
              'points', 'reviewNote', 'decidedBy', 'decidedAt']);
 
-      // Booking counter (Area B): +1 or -1, before the cut-off, never above capacity.
-      // Step 16 ties this to the booking written in the same transaction.
+      // Booking counter (S3 to S6): +1 only together with this student's new booking, -1 only
+      // together with this student cancelling. Never above capacity, only before the T-15 cut-off.
 
       allow update: if signedIn()
         && resource.data.status == 'approved'
-        && request.time < resource.data.bookingCutoff
+        && beforeCutoff(resource.data)
         && changedKeys().hasOnly(['bookedCount'])
         && request.resource.data.bookedCount >= 0
         && request.resource.data.bookedCount <= resource.data.capacity
-        && (request.resource.data.bookedCount == resource.data.bookedCount + 1
-            || request.resource.data.bookedCount == resource.data.bookedCount - 1);
+        && ((request.resource.data.bookedCount == resource.data.bookedCount + 1
+             && getAfter(myBookingPath(eventId)).data.status == 'confirmed'
+             && (!exists(myBookingPath(eventId)) || get(myBookingPath(eventId)).data.status == 'cancelled'))
+          || (request.resource.data.bookedCount == resource.data.bookedCount - 1
+             && exists(myBookingPath(eventId))
+             && get(myBookingPath(eventId)).data.status == 'confirmed'
+             && getAfter(myBookingPath(eventId)).data.status == 'cancelled'));
 
       // A manager may delete only their own club's drafts.
 
@@ -253,8 +311,22 @@ service cloud.firestore {
 
       match /bookings/{uid} {
         allow read: if signedIn() && (myUid() == uid || canScanEvent(eventId));
-        allow write: if signedIn() && myUid() == uid
-          && request.resource.data.userId == uid;
+
+        // Book (S3, S4): a first booking, with the count going up in the same transaction.
+        allow create: if signedIn() && myUid() == uid
+          && validNewBooking(eventId, uid) && countGoesUp(eventId);
+        allow update: if signedIn() && myUid() == uid && (
+
+          // Book again after cancelling
+          (resource.data.status == 'cancelled' && validNewBooking(eventId, uid) && countGoesUp(eventId))
+
+          // Cancel (S6): only status and cancelledAt change, and the count goes down with it.
+          || (resource.data.status == 'confirmed'
+              && request.resource.data.status == 'cancelled'
+              && changedKeys().hasOnly(['status', 'cancelledAt'])
+              && request.resource.data.cancelledAt == request.time
+              && countGoesDown(eventId))
+        );
       }
 
       // Team (C3): only people who can scan this event may see the team.
@@ -335,6 +407,13 @@ service cloud.firestore {
     // Home asks "am I on any event team?": each user may read only their OWN team entries.
     match /{path=**}/team/{memberEmail} {
        allow read: if signedIn() && resource.data.email == myEmail();
+    }
+
+    // ================= bookingSchedules (Area B: clash check) =================
+    // Each student's own list of booked times, used by the app's clash check (S5).
+    match /bookingSchedules/{uid} {
+      allow read: if signedIn() && myUid() == uid;
+      allow create, update: if signedIn() && myUid() == uid && request.resource.data.userId == uid;
     }
 
     // ================= pointReversals (A3) =================
