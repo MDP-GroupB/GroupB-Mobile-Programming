@@ -30,7 +30,7 @@ The s-CPD platform is an Android application designed to help students discover 
   Covers sign-in and sign-out (the roster is cleared), Home's scanner access, the event proposal rules, budget sums, form, autosave and Manage events list, the event team (C3), booking rules (clash and cut-off), the pass code generator, the check-in window and slots, the QR code checker and the scanner ViewModels.
 - **Instrumented tests** (need the emulator running): `./gradlew connectedDebugAndroidTest`
   Covers the scanner's Room database (`ScannerDaoTest`).
-- **Security Rules tests** (94 tests, run against the local Firestore emulator, never the real project):
+- **Security Rules tests** (96 tests, run against the local Firestore emulator, never the real project):
     1. Once: install [Node.js](https://nodejs.org) (LTS) and the Firebase CLI (`npm install -g firebase-tools`), then `cd rules-tests`, `npm install`, `cd ..`.
     2. The emulator needs Java 21 or newer. Android Studio includes one; on Windows PowerShell:
        `$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"; $env:Path = "$env:JAVA_HOME\bin;$env:Path"`

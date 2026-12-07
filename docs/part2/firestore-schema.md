@@ -114,10 +114,11 @@ No `ended` status is stored. Points are credited only after an event ends, and n
 
 ## events/{eventId}/team
 
-A student can scan for an event only if `events/{eventId}/team/{email}` exists, and can review only if that document has `canReview: true` (C3, C10). The manager adds a member by typing their email. The app looks it up in `directory`, shows the name and masked ID to confirm, then saves the team document with the email as its ID. The rules check that ID against `request.auth.token.email`, the email of the signed-in user.
+The event manager, the club's president and vice-president can scan automatically. Anyone else can scan an event only if `events/{eventId}/team/{email}` exists, and can review only if it has `canReview: true` (C3, C10). The manager adds a member by typing their email: the app looks it up in `directory`, shows the name and masked ID to confirm, then saves the team document with the lowercase email as its ID. The manager adds a member by typing their email. The app looks it up in `directory`, shows the name and masked ID to confirm, then saves the team document with the email as its ID. The rules check that ID against `request.auth.token.email`, the email of the signed-in user.
 
 | Field | Type | Written by | Notes |
 | --- | --- | --- | --- |
+| email | string | Manager | Same as the document ID, so Home can find "my teams" across events |
 | name, maskedId | string | Manager | Copied from `directory` when the member is added |
 | canScan | bool | Manager | Always true for a team member |
 | canReview | bool | Manager | Separate review permission |
@@ -198,6 +199,15 @@ A scan that breaks a rule (wrong hash, outside the window, no permission) is ref
 Only reviewers (see team) can change a `needs_review` record, and only `status` (to `verified` or `rejected`), `rejectReason`, `reviewedBy` and `reviewedAt` (server time).
 
 The student's Pending state (S10) is shown by the app while a record is still in the scanner's upload queue, so it is never stored.
+
+## bookingSchedules/{uid}
+
+Each student's own list of booked event times, kept by the booking screen for the clash check (S5). Only the student reads or writes it.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| userId | string (uid) | Equals the document ID |
+| confirmedEvents | array of maps | eventId, startTimeMillis, endTimeMillis |
 
 ## Points
 
