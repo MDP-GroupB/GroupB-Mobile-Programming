@@ -13,6 +13,7 @@ import com.groupb.scpd.data.local.ScannerDao
 import com.groupb.scpd.domain.checkin.CachedBookingForCheck
 import com.groupb.scpd.domain.checkin.CachedEvent
 import com.groupb.scpd.domain.checkin.PendingAttendance
+import com.groupb.scpd.domain.checkin.CheckInWindow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
@@ -147,15 +148,13 @@ class FirestoreScannerRepository(
             val scannedBy = record.scannedByUid.ifBlank { currentUid }
             require(scannedBy.isNotBlank()) { "Cannot upload attendance without a signed-in scanner UID" }
 
-            // 24-hour late upload rule: QR scans uploaded >24h after checkinCloses must be "needs_review"
             val cachedEvent = scannerDao.getEvent(record.eventId)
-            val isLateQrUpload =
-                if (record.method == "qr" && cachedEvent != null && cachedEvent.startTimeMillis > 0L) {
-                    val checkinClosesMillis = cachedEvent.startTimeMillis + 30 * 60_000L
-                    System.currentTimeMillis() > checkinClosesMillis + 24 * 60 * 60_000L
-                } else {
-                    false
-                }
+            val isLateQrUpload = if (record.method == "qr" && cachedEvent != null && cachedEvent.startTimeMillis > 0L) {
+                val checkinClosesMillis = CheckInWindow.closesAtMillis(cachedEvent.startTimeMillis)
+                System.currentTimeMillis() > checkinClosesMillis + 24 * 60 * 60_000L
+            } else {
+                false
+            }
 
             val payload = buildAttendancePayload(
                 record = record,
@@ -174,8 +173,7 @@ class FirestoreScannerRepository(
             try {
                 // Single set() write only (no SetOptions.merge) — Firestore rules reject overwrites.
                 docRef.set(payload).await()
-                val syncedState =
-                    if (payload["status"] == "verified") "SYNCED_VERIFIED" else "SYNCED_NEEDS_REVIEW"
+                val syncedState = if (payload["status"] == "verified") "SYNCED_VERIFIED" else "SYNCED_NEEDS_REVIEW"
                 scannerDao.updateSyncState(record.eventId, record.userId, syncedState)
                 uploadedCount++
             } catch (e: FirebaseNetworkException) {
@@ -184,15 +182,37 @@ class FirestoreScannerRepository(
                 when (e.code) {
                     FirebaseFirestoreException.Code.UNAVAILABLE ->
                         throw IOException("No connection", e)
-
                     FirebaseFirestoreException.Code.PERMISSION_DENIED -> {
-                        // A second write to an already-uploaded attendance doc is rejected by rules.
-                        val alreadyExists =
-                            runCatching { docRef.get().await().exists() }.getOrDefault(false)
-                        val terminalState = if (alreadyExists) "DUPLICATE" else "REJECTED"
-                        scannerDao.updateSyncState(record.eventId, record.userId, terminalState)
+                        val alreadyExists = runCatching { docRef.get().await().exists() }.getOrDefault(false)
+                        if (alreadyExists) {
+                            scannerDao.updateSyncState(record.eventId, record.userId, "DUPLICATE")
+                        } else if (record.method == "qr" && payload["status"] == "verified") {
+                            // Server clock may have crossed the 24h late-upload threshold; retry once as needs_review.
+                            val fallbackPayload = buildAttendancePayload(
+                                record = record,
+                                scannedBy = scannedBy,
+                                scannedAt = Timestamp(Date(record.scannedAtMillis)),
+                                eventEnd = Timestamp(Date(record.eventEndMillis)),
+                                uploadedAt = FieldValue.serverTimestamp(),
+                                isLateQrUpload = true
+                            )
+                            try {
+                                docRef.set(fallbackPayload).await()
+                                scannerDao.updateSyncState(record.eventId, record.userId, "SYNCED_NEEDS_REVIEW")
+                                uploadedCount++
+                            } catch (retryNet: FirebaseNetworkException) {
+                                throw IOException("No connection", retryNet)
+                            } catch (retryFs: FirebaseFirestoreException) {
+                                if (retryFs.code == FirebaseFirestoreException.Code.UNAVAILABLE) {
+                                    throw IOException("No connection", retryFs)
+                                } else {
+                                    scannerDao.updateSyncState(record.eventId, record.userId, "REJECTED")
+                                }
+                            }
+                        } else {
+                            scannerDao.updateSyncState(record.eventId, record.userId, "REJECTED")
+                        }
                     }
-
                     else -> throw e
                 }
             }
