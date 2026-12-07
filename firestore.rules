@@ -64,6 +64,62 @@ service cloud.firestore {
       );
     }
 
+    // ================= Attendance checks (Part 1 cheating rows) =================
+    // An attendance record is stored only if everything in it is true. The scanner checks the
+    // same things on the phone; these rules stop a changed app or a hand-made request.
+    // Times come from the event's startTime, like the scanner: check-in is T-10 min to T+30 min,
+    // in 120 slots of 20 seconds, and a code is still accepted in the first 5 seconds of the next slot.
+    function validAttendance(eventId, uid) {
+      let d = request.resource.data;
+      let event = get(/databases/$(database)/documents/events/$(eventId)).data;
+      let opens = event.startTime - duration.value(10, 'm');
+      let closes = event.startTime + duration.value(30, 'm');
+      let bookingPath = /databases/$(database)/documents/events/$(eventId)/bookings/$(uid);
+      return d.keys().hasOnly(['userId', 'studentName', 'maskedId', 'method', 'slot', 'code',
+            'scannedAt', 'uploadedAt', 'scannedBy', 'points', 'eventEnd', 'status',
+            'reason', 'idCheckMethod'])
+        // Who and when
+        && d.userId == uid
+        && d.scannedBy == myUid()
+        && d.uploadedAt == request.time
+        && d.scannedAt is timestamp
+        && d.scannedAt >= opens && d.scannedAt < closes
+        && d.scannedAt <= request.time + duration.value(1, 'm')
+        // Copied from the event: nobody can give themselves extra points
+        && d.points == event.get('points', event.get('requestedPoints', 0))
+        && d.eventEnd == event.endTime
+        // Only a student with a confirmed booking can be checked in
+        && exists(bookingPath)
+        && get(bookingPath).data.status == 'confirmed'
+        && (d.method == 'qr'
+            ? validQrScan(d, opens, get(bookingPath).data)
+            : (d.method == 'manual' && validManualEntry(d)));
+    }
+
+    // QR scan: the code belongs to its slot, the slot was live when scanned, and SHA-256(code)
+    // equals the booking's slotHashes[slot]. Uploaded within 24 h of check-in closing it is
+    // verified at once; later than that it must wait for a reviewer.
+    function validQrScan(d, opens, booking) {
+      return d.slot is int && d.slot >= 0 && d.slot < 120
+        && d.scannedAt >= opens + duration.value(d.slot * 20, 's')
+        && d.scannedAt < opens + duration.value(d.slot * 20 + 25, 's')
+        && d.code is string && d.code.size() == 64
+        && hashing.sha256(d.code).toHexString().lower() == booking.slotHashes[d.slot]
+        && d.get('reason', null) == null
+        && d.get('idCheckMethod', null) == null
+        && d.status == (request.time <= opens + duration.value(40, 'm') + duration.value(24, 'h')
+                        ? 'verified' : 'needs_review');
+    }
+
+    // Manual entry (no pass, C9): always waits for a reviewer, with a reason and how the ID was checked.
+    function validManualEntry(d) {
+      return d.status == 'needs_review'
+        && d.reason is string && d.reason.size() > 0
+        && d.idCheckMethod is string && d.idCheckMethod.size() > 0
+        && d.get('slot', null) == null
+        && d.get('code', null) == null;
+    }
+
     // ================= Proposal checks (used when an event manager saves a proposal) =================
 
     // Every field an event may have (see the Firestore schema doc). Proposal holds the later proposal sections.
@@ -206,8 +262,8 @@ service cloud.firestore {
           // Read: the student themselves, or someone who can review this event.
           allow read: if signedIn() && (myUid() == uid || canReviewEvent(eventId));
 
-          // Create: a scanner on this event.
-          allow create: if signedIn() && canScanEvent(eventId);
+          // Create: a scanner on this event, and only a record that passes every check above.
+          allow create: if signedIn() && canScanEvent(eventId) && validAttendance(eventId, uid);
 
           // C10: a reviewer confirms or rejects a record waiting for review.
           // They may change only these four fields, and a rejection needs a reason.

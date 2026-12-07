@@ -158,6 +158,7 @@ The record ID is the student's `uid` (the same as the booking ID), and records c
 | Field | Type | Written by | Notes |
 | --- | --- | --- | --- |
 | userId | string (uid) | Scanner | Equals the document ID |
+| studentName, maskedId | string | Scanner | Copied from the booking, for the reviewer's list |
 | method | string | Scanner | `qr` or `manual` |
 | slot | int | Scanner | 0 to 119. qr only |
 | code | string | Scanner | The scanned code. Rules check SHA-256(code) == the booking's `slotHashes[slot]`. qr only |
