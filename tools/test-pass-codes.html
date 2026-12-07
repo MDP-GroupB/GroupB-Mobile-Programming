@@ -1,174 +1,174 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>s-CPD test pass codes</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&family=Geist+Mono:wght@500&display=swap" rel="stylesheet">
-    <style>
-        /* VOICE: a precise test instrument for SQA, calm and exact.
-           IDEA: a handheld pass reader's readout: one live code, a countdown dial, the slot scale.
-           PICTURE: the live QR + payload readout with a 20-second pointer sweeping a scale of 120 slots.
-           COLOUR and TYPE: aluminium, black, one orange pointer; Geist + Geist Mono.
-           LAYOUT: readout on top, slot scale under it, the four inputs below. */
-        :root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--panel:light-dark(#f7f7f8,#1d1f22);--ink:light-dark(#0d0e10,#eceef1);--dim:light-dark(#5b5f66,#9aa0a8);--line:light-dark(#c9ccd1,#33363b);--acc:#ff4f00;--ok:light-dark(#0b7a3b,#3ccf7a);--bad:light-dark(#b3261e,#ff6b5e)}
-        :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-        *{box-sizing:border-box;min-width:0}
-        body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,sans-serif;overflow-x:clip}
-        .band{padding:clamp(24px,4vw,56px) max(5vw,16px);max-width:1240px;margin:0 auto}
-        h1{font-size:clamp(30px,4vw,44px);line-height:1.05;margin:0 0 6px;text-wrap:balance;font-weight:700}
-        .sub{color:var(--dim);margin:0 0 24px;max-width:68ch}
-        code,.mono{font-family:"Geist Mono",ui-monospace,monospace}
-        @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>s-CPD test pass codes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&family=Geist+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a precise test instrument for SQA, calm and exact.
+   IDEA: a handheld pass reader's readout: one live code, a countdown dial, the slot scale.
+   PICTURE: the live QR + payload readout with a 20-second pointer sweeping a scale of 120 slots.
+   COLOUR and TYPE: aluminium, black, one orange pointer; Geist + Geist Mono.
+   LAYOUT: readout on top, slot scale under it, the four inputs below. */
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--panel:light-dark(#f7f7f8,#1d1f22);--ink:light-dark(#0d0e10,#eceef1);--dim:light-dark(#5b5f66,#9aa0a8);--line:light-dark(#c9ccd1,#33363b);--acc:#ff4f00;--ok:light-dark(#0b7a3b,#3ccf7a);--bad:light-dark(#b3261e,#ff6b5e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px);max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.05;margin:0 0 6px;text-wrap:balance;font-weight:700}
+.sub{color:var(--dim);margin:0 0 24px;max-width:68ch}
+code,.mono{font-family:"Geist Mono",ui-monospace,monospace}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
 </head>
 <body>
 <style>
-    .reader{display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr);gap:clamp(16px,3vw,36px);background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:clamp(16px,3vw,32px)}
-    .qr{aspect-ratio:1;background:#fff;border-radius:12px;display:grid;place-items:center;padding:12px}
-    .qr img,.qr canvas{width:100%!important;height:auto!important;image-rendering:pixelated}
-    .qr .none{color:#5b5f66;font-size:14px;text-align:center;padding:12px}
-    .state{font-weight:700;font-size:20px;margin:0 0 4px}
-    .state.ok{color:var(--ok)}.state.bad{color:var(--bad)}
-    .meta{color:var(--dim);font-size:14px;margin:0 0 14px}
-    .payload{font-size:15px;overflow-wrap:anywhere;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:0 0 12px}
-    .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-    button{font:inherit;font-weight:500;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
-    button.ghost{background:transparent;color:var(--ink)}
-    button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-    .big{font-size:clamp(36px,6vw,56px);font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
-    .scale{margin-top:22px}
-    .track{position:relative;height:34px;border-bottom:2px solid var(--ink)}
-    .tick{position:absolute;bottom:0;width:1px;background:var(--line);height:8px}
-    .tick.major{height:16px;background:var(--dim)}
-    .ptr{position:absolute;bottom:-2px;width:3px;height:30px;background:var(--acc);border-radius:2px;transform:translateX(-1px)}
-    .ends{display:flex;justify-content:space-between;color:var(--dim);font-size:13px;margin-top:4px}
-    @media(max-width:600px){.reader{grid-template-columns:minmax(0,1fr)}.qr{max-width:240px}}
+.reader{display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr);gap:clamp(16px,3vw,36px);background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:clamp(16px,3vw,32px)}
+.qr{aspect-ratio:1;background:#fff;border-radius:12px;display:grid;place-items:center;padding:12px}
+.qr img,.qr canvas{width:100%!important;height:auto!important;image-rendering:pixelated}
+.qr .none{color:#5b5f66;font-size:14px;text-align:center;padding:12px}
+.state{font-weight:700;font-size:20px;margin:0 0 4px}
+.state.ok{color:var(--ok)}.state.bad{color:var(--bad)}
+.meta{color:var(--dim);font-size:14px;margin:0 0 14px}
+.payload{font-size:15px;overflow-wrap:anywhere;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:0 0 12px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button{font:inherit;font-weight:500;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
+button.ghost{background:transparent;color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.big{font-size:clamp(36px,6vw,56px);font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.scale{margin-top:22px}
+.track{position:relative;height:34px;border-bottom:2px solid var(--ink)}
+.tick{position:absolute;bottom:0;width:1px;background:var(--line);height:8px}
+.tick.major{height:16px;background:var(--dim)}
+.ptr{position:absolute;bottom:-2px;width:3px;height:30px;background:var(--acc);border-radius:2px;transform:translateX(-1px)}
+.ends{display:flex;justify-content:space-between;color:var(--dim);font-size:13px;margin-top:4px}
+@media(max-width:600px){.reader{grid-template-columns:minmax(0,1fr)}.qr{max-width:240px}}
 </style>
 <section class="band">
-    <h1>Test pass codes for scanner testing</h1>
-    <p class="sub">Shows the pass code a test student's phone would show right now, so the scanner's paste-code box can be tested. Test data only: it uses the shared test seed, never a real student's seed.</p>
+  <h1>Test pass codes for scanner testing</h1>
+  <p class="sub">Shows the pass code a test student's phone would show right now, so the scanner's paste-code box can be tested. Test data only: it uses the shared test seed, never a real student's seed.</p>
 
-    <div class="reader" aria-live="polite">
-        <div class="qr" id="qr"><div class="none">The QR code appears while check-in is open.</div></div>
-        <div>
-            <p class="state" id="state">Enter the details below</p>
-            <p class="meta" id="meta">Slot –, check-in window –</p>
-            <div class="payload mono" id="payload">–</div>
-            <div class="row">
-                <button id="copy" type="button">Copy code</button>
-                <span class="big" id="left">–</span><span class="meta" style="margin:0">seconds left in this slot</span>
-            </div>
-            <p class="meta" id="copied" style="margin:8px 0 0"></p>
-        </div>
+  <div class="reader" aria-live="polite">
+    <div class="qr" id="qr"><div class="none">The QR code appears while check-in is open.</div></div>
+    <div>
+      <p class="state" id="state">Enter the details below</p>
+      <p class="meta" id="meta">Slot –, check-in window –</p>
+      <div class="payload mono" id="payload">–</div>
+      <div class="row">
+        <button id="copy" type="button">Copy code</button>
+        <span class="big" id="left">–</span><span class="meta" style="margin:0">seconds left in this slot</span>
+      </div>
+      <p class="meta" id="copied" style="margin:8px 0 0"></p>
     </div>
+  </div>
 
-    <div class="scale" aria-hidden="true">
-        <div class="track" id="track"><div class="ptr" id="ptr" style="left:0"></div></div>
-        <div class="ends"><span id="openL">opens T−10 min</span><span>T</span><span id="closeL">closes T+30 min</span></div>
-    </div>
+  <div class="scale" aria-hidden="true">
+    <div class="track" id="track"><div class="ptr" id="ptr" style="left:0"></div></div>
+    <div class="ends"><span id="openL">opens T−10 min</span><span>T</span><span id="closeL">closes T+30 min</span></div>
+  </div>
 </section>
 
 <style>
-    .form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 24px;max-width:900px}
-    label{display:block;font-weight:500;font-size:14px;margin-bottom:6px}
-    input{width:100%;font:16px "Geist Mono",ui-monospace,monospace;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
-    .hint{color:var(--dim);font-size:13px;margin-top:4px}
-    h2{font-size:22px;margin:0 0 14px}
-    ol{padding-left:1.2em;max-width:70ch}ol li{margin-bottom:6px}
-    @media(max-width:600px){.form{grid-template-columns:minmax(0,1fr)}}
+.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 24px;max-width:900px}
+label{display:block;font-weight:500;font-size:14px;margin-bottom:6px}
+input{width:100%;font:16px "Geist Mono",ui-monospace,monospace;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+.hint{color:var(--dim);font-size:13px;margin-top:4px}
+h2{font-size:22px;margin:0 0 14px}
+ol{padding-left:1.2em;max-width:70ch}ol li{margin-bottom:6px}
+@media(max-width:600px){.form{grid-template-columns:minmax(0,1fr)}}
 </style>
 <section class="band" style="padding-top:0">
-    <h2>Pass details</h2>
-    <form class="form" id="form" autocomplete="off">
-        <div><label for="eventId">Event ID</label><input id="eventId" value="test-event-1"><div class="hint">The Firestore document ID of the event.</div></div>
-        <div><label for="uid">Student UID</label><input id="uid" placeholder="from Authentication › Users"><div class="hint">The booked student's User UID.</div></div>
-        <div><label for="start">Event start time (your local time)</label><input id="start" type="datetime-local" step="1"><div class="hint"><b>Must be exactly the event's <code>startTime</code> in Firestore, seconds included.</b> If you change <code>startTime</code>, tap Download roster again on the scanner.</div></div>
-        <div><label for="seed">Test seed</label><input id="seed" value="scpd-test-seed-2026"><div class="hint">Must match <code>TEST_SEED</code> in <code>SeedTestBookings.kt</code>.</div></div>
-    </form>
+  <h2>Pass details</h2>
+  <form class="form" id="form" autocomplete="off">
+    <div><label for="eventId">Event ID</label><input id="eventId" value="test-event-1"><div class="hint">The Firestore document ID of the event.</div></div>
+    <div><label for="uid">Student UID</label><input id="uid" placeholder="from Authentication › Users"><div class="hint">The booked student's User UID.</div></div>
+    <div><label for="start">Event start time (your local time)</label><input id="start" type="datetime-local" step="1"><div class="hint">Must match the event's <code>startTime</code> in Firestore.</div></div>
+    <div><label for="seed">Test seed</label><input id="seed" value="scpd-test-seed-2026"><div class="hint">Must match <code>TEST_SEED</code> in <code>SeedTestBookings.kt</code>.</div></div>
+  </form>
 
-    <h2 style="margin-top:28px">How to test a scan</h2>
-    <ol>
-        <li>Run <code>SeedTestBookings</code> once, so the test students' bookings hold hashes made from this seed.</li>
-        <li>In Firestore, set the event's <code>startTime</code> to a few minutes from now, and enter <b>exactly the same time, seconds included</b>, above. Check the computer's and the emulator's clocks agree to within a few seconds.</li>
-        <li>On the scanner phone: Committee tools › the event › <b>Download roster</b> (again, after any change to <code>startTime</code>), then open the scan screen.</li>
-        <li>Copy the code here and paste it into the scanner within its 20 seconds. It should show the student as checked in.</li>
-    </ol>
+  <h2 style="margin-top:28px">How to test a scan</h2>
+  <ol>
+    <li>Run <code>SeedTestBookings</code> once, so the test students' bookings hold hashes made from this seed.</li>
+    <li>In Firestore, set the event's <code>startTime</code> to a few minutes from now, and enter the same time above.</li>
+    <li>On the scanner phone: Committee tools › the event › <b>Download roster</b>, then open the scan screen.</li>
+    <li>Copy the code here and paste it into the scanner within its 20 seconds. It should show the student as checked in.</li>
+  </ol>
 </section>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
-    {
-      const SLOT_MS = 20000, SLOTS = 120, OPENS_BEFORE = 10 * 60000;
-      const $ = id => document.getElementById(id);
-      const fields = ['eventId', 'uid', 'start', 'seed'];
-      const enc = new TextEncoder();
-      const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+{
+  const SLOT_MS = 20000, SLOTS = 120, OPENS_BEFORE = 10 * 60000;
+  const $ = id => document.getElementById(id);
+  const fields = ['eventId', 'uid', 'start', 'seed'];
+  const enc = new TextEncoder();
+  const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 
-      // Same as CodeGenerator.generateSlotCode: HMAC-SHA256(key = seed, message = "eventId|uid|slot"), lowercase hex.
-      async function slotCode(seed, eventId, uid, slot) {
-        const key = await crypto.subtle.importKey('raw', enc.encode(seed), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-        return hex(await crypto.subtle.sign('HMAC', key, enc.encode(`${eventId}|${uid}|${slot}`)));
-      }
+  // Same as CodeGenerator.generateSlotCode: HMAC-SHA256(key = seed, message = "eventId|uid|slot"), lowercase hex.
+  async function slotCode(seed, eventId, uid, slot) {
+    const key = await crypto.subtle.importKey('raw', enc.encode(seed), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    return hex(await crypto.subtle.sign('HMAC', key, enc.encode(`${eventId}|${uid}|${slot}`)));
+  }
 
-      // Remember the inputs in this browser only.
-      try { const saved = JSON.parse(localStorage.getItem('scpd-test-pass') || '{}'); fields.forEach(f => { if (saved[f]) $(f).value = saved[f]; }); } catch (e) {}
-      if (!$('start').value) {
-        const d = new Date(Date.now() + 5 * 60000); d.setSeconds(0, 0);
-        const p = n => String(n).padStart(2, '0');
-        $('start').value = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:00`;
-      }
-      const save = () => { try { const o = {}; fields.forEach(f => o[f] = $(f).value); localStorage.setItem('scpd-test-pass', JSON.stringify(o)); } catch (e) {} };
+  // Remember the inputs in this browser only.
+  try { const saved = JSON.parse(localStorage.getItem('scpd-test-pass') || '{}'); fields.forEach(f => { if (saved[f]) $(f).value = saved[f]; }); } catch (e) {}
+  if (!$('start').value) {
+    const d = new Date(Date.now() + 5 * 60000); d.setSeconds(0, 0);
+    const p = n => String(n).padStart(2, '0');
+    $('start').value = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:00`;
+  }
+  const save = () => { try { const o = {}; fields.forEach(f => o[f] = $(f).value); localStorage.setItem('scpd-test-pass', JSON.stringify(o)); } catch (e) {} };
 
-      // Scale: 120 ticks, a longer one every 15 slots (5 minutes).
-      $('track').insertAdjacentHTML('afterbegin', Array.from({ length: SLOTS + 1 }, (_, i) =>
-        `<span class="tick${i % 15 === 0 ? ' major' : ''}" style="left:${(i / SLOTS) * 100}%"></span>`).join(''));
+  // Scale: 120 ticks, a longer one every 15 slots (5 minutes).
+  $('track').insertAdjacentHTML('afterbegin', Array.from({ length: SLOTS + 1 }, (_, i) =>
+    `<span class="tick${i % 15 === 0 ? ' major' : ''}" style="left:${(i / SLOTS) * 100}%"></span>`).join(''));
 
-      const fmt = t => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      let lastKey = '', currentPayload = '';
+  const fmt = t => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  let lastKey = '', currentPayload = '';
 
-      async function tick() {
-        const eventId = $('eventId').value.trim(), uid = $('uid').value.trim(), seed = $('seed').value;
-        const start = new Date($('start').value).getTime(); // datetime-local parses as local time
-        const left = Math.ceil((SLOT_MS - (((Date.now() - (start - OPENS_BEFORE)) % SLOT_MS) + SLOT_MS) % SLOT_MS) / 1000);
-        $('left').textContent = isNaN(start) ? '–' : left;
-        const missing = [!eventId && 'Event ID', !uid && 'Student UID', isNaN(start) && 'Event start time', !seed && 'Test seed'].filter(Boolean);
-        if (missing.length) { show(`Fill in: ${missing.join(', ')}`, 'bad', 'The code appears once every field below is filled in.'); return; }
+  async function tick() {
+    const eventId = $('eventId').value.trim(), uid = $('uid').value.trim(), seed = $('seed').value;
+    const start = new Date($('start').value).getTime(); // datetime-local parses as local time
+    const left = Math.ceil((SLOT_MS - (((Date.now() - (start - OPENS_BEFORE)) % SLOT_MS) + SLOT_MS) % SLOT_MS) / 1000);
+    $('left').textContent = isNaN(start) ? '–' : left;
+    const missing = [!eventId && 'Event ID', !uid && 'Student UID', isNaN(start) && 'Event start time', !seed && 'Test seed'].filter(Boolean);
+    if (missing.length) { show(`Fill in: ${missing.join(', ')}`, 'bad', 'The code appears once every field below is filled in.'); return; }
 
-        const opens = start - OPENS_BEFORE, closes = start + 30 * 60000, now = Date.now();
-        $('openL').textContent = `opens ${fmt(opens)}`; $('closeL').textContent = `closes ${fmt(closes)}`;
-        const slot = Math.floor((now - opens) / SLOT_MS);
-        $('ptr').style.left = `${Math.min(Math.max((now - opens) / (closes - opens), 0), 1) * 100}%`;
-        if (now < opens) { show(`Check-in not open yet: opens ${fmt(opens)}`, 'bad', `${Math.ceil((opens - now) / 60000)} min to go`); return; }
-        if (slot >= SLOTS) { show('Check-in has closed', 'bad', `Closed at ${fmt(closes)}`); return; }
+    const opens = start - OPENS_BEFORE, closes = start + 30 * 60000, now = Date.now();
+    $('openL').textContent = `opens ${fmt(opens)}`; $('closeL').textContent = `closes ${fmt(closes)}`;
+    const slot = Math.floor((now - opens) / SLOT_MS);
+    $('ptr').style.left = `${Math.min(Math.max((now - opens) / (closes - opens), 0), 1) * 100}%`;
+    if (now < opens) { show(`Check-in not open yet: opens ${fmt(opens)}`, 'bad', `${Math.ceil((opens - now) / 60000)} min to go`); return; }
+    if (slot >= SLOTS) { show('Check-in has closed', 'bad', `Closed at ${fmt(closes)}`); return; }
 
-        const key = `${seed}|${eventId}|${uid}|${slot}`;
-        if (key === lastKey) return;
-        lastKey = key;
-        const code = await slotCode(seed, eventId, uid, slot);
-        currentPayload = `${eventId}|${uid}|${slot}|${code}`;   // same as CodeGenerator.buildQrPayload
-        show('Check-in open: this code is valid now', 'ok', `Slot ${slot} of 0–119 · ${fmt(opens + slot * SLOT_MS)} to ${fmt(opens + (slot + 1) * SLOT_MS)}`);
-      }
+    const key = `${seed}|${eventId}|${uid}|${slot}`;
+    if (key === lastKey) return;
+    lastKey = key;
+    const code = await slotCode(seed, eventId, uid, slot);
+    currentPayload = `${eventId}|${uid}|${slot}|${code}`;   // same as CodeGenerator.buildQrPayload
+    show('Check-in open: this code is valid now', 'ok', `Slot ${slot} of 0–119 · ${fmt(opens + slot * SLOT_MS)} to ${fmt(opens + (slot + 1) * SLOT_MS)}`);
+  }
 
-      function show(state, cls, meta) {
-        $('state').textContent = state; $('state').className = 'state ' + cls; $('meta').textContent = meta;
-        if (cls !== 'ok') { currentPayload = ''; lastKey = ''; $('payload').textContent = '–'; $('qr').innerHTML = '<div class="none">The QR code appears while check-in is open.</div>'; return; }
-        $('payload').textContent = currentPayload;
-        $('qr').innerHTML = '';
-        if (window.QRCode) new QRCode($('qr'), { text: currentPayload, width: 512, height: 512, correctLevel: QRCode.CorrectLevel.M });
-        else $('qr').innerHTML = '<div class="none">QR library did not load. Use Copy code.</div>';
-      }
+  function show(state, cls, meta) {
+    $('state').textContent = state; $('state').className = 'state ' + cls; $('meta').textContent = meta;
+    if (cls !== 'ok') { currentPayload = ''; lastKey = ''; $('payload').textContent = '–'; $('qr').innerHTML = '<div class="none">The QR code appears while check-in is open.</div>'; return; }
+    $('payload').textContent = currentPayload;
+    $('qr').innerHTML = '';
+    if (window.QRCode) new QRCode($('qr'), { text: currentPayload, width: 512, height: 512, correctLevel: QRCode.CorrectLevel.M });
+    else $('qr').innerHTML = '<div class="none">QR library did not load. Use Copy code.</div>';
+  }
 
-      $('copy').addEventListener('click', async () => {
-        if (!currentPayload) { $('copied').textContent = 'No valid code right now.'; return; }
-        try { await navigator.clipboard.writeText(currentPayload); $('copied').textContent = 'Copied. Paste it into the scanner within this slot.'; }
-        catch (e) { $('copied').textContent = 'Copy was blocked: select the code above and copy it by hand.'; }
-      });
-      fields.forEach(f => $(f).addEventListener('input', () => { save(); lastKey = ''; tick(); }));
-      $('form').addEventListener('submit', e => e.preventDefault());
-      tick(); setInterval(tick, 500);
-    }
+  $('copy').addEventListener('click', async () => {
+    if (!currentPayload) { $('copied').textContent = 'No valid code right now.'; return; }
+    try { await navigator.clipboard.writeText(currentPayload); $('copied').textContent = 'Copied. Paste it into the scanner within this slot.'; }
+    catch (e) { $('copied').textContent = 'Copy was blocked: select the code above and copy it by hand.'; }
+  });
+  fields.forEach(f => $(f).addEventListener('input', () => { save(); lastKey = ''; tick(); }));
+  $('form').addEventListener('submit', e => e.preventDefault());
+  tick(); setInterval(tick, 500);
+}
 </script>
 </body>
 </html>
