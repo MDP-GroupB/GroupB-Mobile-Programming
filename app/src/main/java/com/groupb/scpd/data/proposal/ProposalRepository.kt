@@ -37,6 +37,7 @@ interface ProposalRepository {
 
     /** The club's proposals, updated live (e.g. when Admin approves). Works offline from the phone's copy. */
     fun clubProposals(clubId: String): Flow<List<ProposalSummary>>
+
     /** Deletes a draft saved online. Works offline: Firestore deletes it when the connection returns. */
     fun deleteDraft(id: String)
 }
@@ -47,6 +48,9 @@ class FirestoreProposalRepository(
 
     private val events get() = db.collection("events")
 
+    /** The private EPF sections (committee contacts, student IDs, ...). Students can never read it. */
+    private fun epfDoc(id: String) = events.document(id).collection("private").document("epf")
+
     override fun newProposalId(): String = events.document().id   // no internet needed
 
     override suspend fun clubName(clubId: String): String = firestoreCall {
@@ -54,7 +58,7 @@ class FirestoreProposalRepository(
             ?: throw IllegalStateException("Club $clubId has no name")
     }
 
-    /** The fields to write. Creation fields are only sent the first time, because the rules lock them. */
+    /** The event fields to write. Creation fields are only sent the first time, because the rules lock them. */
     private fun fieldsToWrite(
         draft: ProposalDraft, owner: ProposalOwner, firstSave: Boolean, status: String,
     ): MutableMap<String, Any?> {
@@ -67,10 +71,16 @@ class FirestoreProposalRepository(
         return data
     }
 
+    /** The event and its private EPF document are always written together, in one batch: both or neither. */
+    private fun saveBatch(id: String, eventFields: Map<String, Any?>, draft: ProposalDraft) =
+        db.batch()
+            .set(events.document(id), eventFields, SetOptions.merge())
+            .set(epfDoc(id), ProposalMapper.detailsFields(draft.details))
+
     override fun saveDraft(id: String, draft: ProposalDraft, owner: ProposalOwner, firstSave: Boolean) {
         // Not awaited on purpose: Firestore saves it on the phone straight away
         // and uploads it when there is a connection.
-        events.document(id).set(fieldsToWrite(draft, owner, firstSave, "draft"), SetOptions.merge())
+        saveBatch(id, fieldsToWrite(draft, owner, firstSave, "draft"), draft).commit()
     }
 
     override suspend fun submit(
@@ -81,14 +91,18 @@ class FirestoreProposalRepository(
         db.collection("clubs").document(owner.clubId).get(Source.SERVER).await()
         val data = fieldsToWrite(draft, owner, firstSave, "pending")
         data["submittedAt"] = FieldValue.serverTimestamp()
-        events.document(id).set(data, SetOptions.merge()).await()
+        saveBatch(id, data, draft).commit().await()
         Unit
     }
 
     override suspend fun load(id: String): ProposalDraft? = firestoreCall {
         val snapshot = events.document(id).get().await()   // uses the phone's copy when offline
         if (!snapshot.exists()) return@firestoreCall null
+        // Not caught on purpose: if the private part cannot be read, the form must not open half-empty,
+        // or the next autosave would overwrite the saved committee and timeline with nothing.
+        val details = epfDoc(id).get().await().data
         ProposalMapper.toDraft(snapshot.data.orEmpty().timestampsToDates())
+            .copy(details = ProposalMapper.toDetails(details))
     }
 
     override fun clubProposals(clubId: String): Flow<List<ProposalSummary>> = callbackFlow {
@@ -111,7 +125,8 @@ class FirestoreProposalRepository(
 
     override fun deleteDraft(id: String) {
         // Not awaited, like saveDraft, so it also works offline. The rules only allow deleting drafts.
-        events.document(id).delete()
+        // Firestore does not delete a document's subcollections, so the private part is deleted too.
+        db.batch().delete(epfDoc(id)).delete(events.document(id)).commit()
     }
 
     /** Firestore gives back Timestamp; the mapper expects Date. */

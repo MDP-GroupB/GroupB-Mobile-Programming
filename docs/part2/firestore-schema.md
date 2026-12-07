@@ -126,6 +126,18 @@ A student can scan for an event only if `events/{eventId}/team/{email}` exists, 
 
 Only the manager of the event's club can add or remove members. Three groups can review an event's attendance: the club's event manager, the president and vice-president listed in the club's `officerEmails`, and team members with `canReview: true`. Removing someone takes away their scan permission at once, and the rules re-check it on every upload.
 
+# events/{eventId}/private/epf
+
+The Event Proposal Form sections after 2.1. They hold personal data (committee contact numbers and full student IDs), so they are kept apart from the event document, which every student can read once the event is approved. Written together with the event in one batch.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| committee | array of maps | 3.0: role, name, contactNo, studentId |
+| timeline | array of maps | 3.1: deadline, task, dept |
+| itinerary, income, expenses, floorPlanLink, mapLink, checklist, vendors, hirarc, contingency, pillars, signatures | various | Later EPF sections (steps 39 and 40) |
+
+Read: the club's event manager, president and VP. Write: the event manager only, while the proposal is a draft or rejected.
+
 ## events/{eventId}/bookings
 
 The booking ID is the student's `uid`, so a student has at most one booking per event. Cancelling sets `status` to `cancelled`. Booking again sets it back to `confirmed` with new hashes. Area B writes the booking and Area C supplies `slotHashes`.

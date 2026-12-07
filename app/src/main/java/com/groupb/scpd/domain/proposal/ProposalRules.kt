@@ -44,6 +44,8 @@ data class ProposalDraft(
     val description: String = "",
     // s-CPD
     val requestedPoints: Int? = null,
+    // EPF sections after 2.1, saved in the private document (steps 37 onwards)
+    val details: EpfDetails = EpfDetails(),
 )
 
 /** The three times every event stores. The Security Rules check these exact values. */

@@ -64,6 +64,10 @@ test('denied: a record giving extra points (999) is refused', async () => {
   await assertFails(setDoc(record(scanner()), qrRecord(times, 'committee', { points: 999 })));
 });
 
+test('denied: even one extra point (3 instead of 2) is refused', async () => {
+  await assertFails(setDoc(record(scanner()), qrRecord(times, 'committee', { points: 3 })));
+});
+
 test('denied: a record saved "as" another scanner is refused', async () => {
   await assertFails(setDoc(record(scanner()), qrRecord(times, 'committee', { scannedBy: 'manager' })));
 });
