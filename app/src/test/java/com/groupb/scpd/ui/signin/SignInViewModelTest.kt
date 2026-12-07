@@ -86,4 +86,22 @@ class SignInViewModelTest {
         assertNull(vm.state.value.profile)
         assertEquals(1, repo.signOutCalls)
     }
+
+
+    @Test
+    fun `sign out clears the downloaded roster before signing out`() = runTest {
+        var signOutsWhenCleared = -1
+        val cleaningVm = SignInViewModel(repo, clearLocalData = { signOutsWhenCleared = repo.signOutCalls })
+        cleaningVm.signOut()
+        assertEquals(0, signOutsWhenCleared)   // cleared first...
+        assertEquals(1, repo.signOutCalls)     // ...then signed out
+        assertNull(cleaningVm.state.value.profile)
+    }
+
+    @Test
+    fun `sign out still happens if clearing fails`() = runTest {
+        val cleaningVm = SignInViewModel(repo, clearLocalData = { throw IllegalStateException("disk error") })
+        cleaningVm.signOut()
+        assertEquals(1, repo.signOutCalls)
+    }
 }

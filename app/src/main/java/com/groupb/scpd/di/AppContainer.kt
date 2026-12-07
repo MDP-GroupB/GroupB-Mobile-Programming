@@ -49,4 +49,9 @@ class AppContainer(context: Context) {
 
     /** Area A: decides whether Home shows Committee tools. */
     val scanAccessRepository: ScanAccessRepository by lazy { FirestoreScanAccessRepository() }
+
+    /** Area A: run on sign-out so the next user on this phone starts clean (SQA fix). */
+    val clearLocalDataOnSignOut: suspend () -> Unit = {
+        scannerDatabase.scannerDao().clearDownloadedRosters()
+    }
 }

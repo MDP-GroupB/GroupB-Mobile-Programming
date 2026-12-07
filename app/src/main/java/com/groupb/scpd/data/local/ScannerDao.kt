@@ -38,6 +38,24 @@ interface ScannerDao {
     @Query("SELECT COUNT(*) FROM cached_bookings WHERE eventId = :eventId")
     fun observeBookingCountForEvent(eventId: String): Flow<Int>
 
+
+    // --- Sign-out clean-up (Area A, SQA fix) ---
+    // The next person to sign in on this phone must not see the last user's roster.
+    // pending_attendance is NOT cleared: it holds scans that have not reached Firestore yet.
+
+    @Query("DELETE FROM cached_bookings")
+    suspend fun clearAllCachedBookings()
+
+    @Query("DELETE FROM cached_events")
+    suspend fun clearAllCachedEvents()
+
+    /** Clears every downloaded roster and its event details, in one transaction. */
+    @Transaction
+    suspend fun clearDownloadedRosters() {
+        clearAllCachedBookings()
+        clearAllCachedEvents()
+    }
+
     // --- Pending Attendance Outbox (Offline Scans) ---
 
     /**
