@@ -31,7 +31,8 @@ data class ScanUiState(
 class ScanViewModel(
     private val eventId: String,
     private val repository: ScannerRepository,
-    private val clockMillis: () -> Long = { System.currentTimeMillis() }
+    private val clockMillis: () -> Long = { System.currentTimeMillis() },
+    private val enqueueUpload: () -> Unit = {}
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ScanUiState(eventId = eventId))
@@ -55,6 +56,10 @@ class ScanViewModel(
         _uiState.update {
             it.copy(pastedCodeInput = newInput, errorMessage = null)
         }
+    }
+
+    fun syncNow() {
+        enqueueUpload()
     }
 
     fun verifyPastedCode() {
@@ -107,6 +112,7 @@ class ScanViewModel(
                         )
                     )
                     if (inserted) {
+                        enqueueUpload()
                         result
                     } else {
                         ScanResult.AlreadyRecorded(result.studentName, result.maskedId)
@@ -142,7 +148,8 @@ class ScanViewModel(
                 val app = this[APPLICATION_KEY] as ScpdApp
                 ScanViewModel(
                     eventId = eventId,
-                    repository = app.container.scannerRepository
+                    repository = app.container.scannerRepository,
+                    enqueueUpload = app.container.enqueueAttendanceUpload
                 )
             }
         }

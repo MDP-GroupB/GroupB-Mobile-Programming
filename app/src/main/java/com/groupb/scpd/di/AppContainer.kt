@@ -11,6 +11,7 @@ import com.groupb.scpd.data.proposal.ProposalDraftStore
 import com.groupb.scpd.data.proposal.ProposalRepository
 import com.groupb.scpd.data.scanner.FirestoreScannerRepository
 import com.groupb.scpd.data.scanner.ScannerRepository
+import com.groupb.scpd.data.scanner.AttendanceUploadWorker
 import java.io.File
 
 /** Creates every repository once. Each area adds its own line here. Uses the application context only. */
@@ -39,4 +40,8 @@ class AppContainer(context: Context) {
             scannerDao = scannerDatabase.scannerDao()
         )
     }
+
+    /** Area D: schedules WorkManager to upload queued offline scans once connected. */
+    val enqueueAttendanceUpload: () -> Unit = { AttendanceUploadWorker.enqueue(appContext) }
+
 }

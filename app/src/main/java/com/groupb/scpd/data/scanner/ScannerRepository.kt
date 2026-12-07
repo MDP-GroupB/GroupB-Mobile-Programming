@@ -1,7 +1,9 @@
 package com.groupb.scpd.data.scanner
 
 import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.groupb.scpd.data.local.CachedBookingEntity
@@ -11,10 +13,12 @@ import com.groupb.scpd.data.local.ScannerDao
 import com.groupb.scpd.domain.checkin.CachedBookingForCheck
 import com.groupb.scpd.domain.checkin.CachedEvent
 import com.groupb.scpd.domain.checkin.PendingAttendance
+import com.groupb.scpd.domain.checkin.CheckInWindow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import java.io.IOException
+import java.util.Date
 
 interface ScannerRepository {
     /** Downloads event metadata and confirmed bookings for [eventId] from Firestore into Room. */
@@ -32,6 +36,9 @@ interface ScannerRepository {
 
     fun observePendingAttendance(eventId: String): Flow<List<PendingAttendance>>
     fun currentScannerUid(): String
+
+    /** Uploads all PENDING offline scans in Room to Firestore. Throws IOException if offline. */
+    suspend fun uploadPendingAttendance(): Int
 }
 
 class FirestoreScannerRepository(
@@ -64,8 +71,10 @@ class FirestoreScannerRepository(
             when (e.code) {
                 FirebaseFirestoreException.Code.PERMISSION_DENIED ->
                     throw SecurityException("Permission denied", e)
+
                 FirebaseFirestoreException.Code.UNAVAILABLE ->
                     throw IOException("No connection", e)
+
                 else -> throw e
             }
         }
@@ -76,7 +85,8 @@ class FirestoreScannerRepository(
                 title = eventDoc.getString("title") ?: trimmedId,
                 startTimeMillis = eventDoc.getTimestamp("startTime")?.toDate()?.time ?: 0L,
                 endTimeMillis = eventDoc.getTimestamp("endTime")?.toDate()?.time ?: 0L,
-                points = (eventDoc.getLong("points") ?: eventDoc.getLong("requestedPoints") ?: 0L).toInt(),
+                points = (eventDoc.getLong("points") ?: eventDoc.getLong("requestedPoints")
+                ?: 0L).toInt(),
                 updatedAtMillis = System.currentTimeMillis()
             )
             scannerDao.upsertEvent(cachedEvent)
@@ -125,4 +135,124 @@ class FirestoreScannerRepository(
             .map { rows -> rows.map { it.toDomain() } }
 
     override fun currentScannerUid(): String = auth.currentUser?.uid.orEmpty()
+
+    override suspend fun uploadPendingAttendance(): Int {
+        val pending = scannerDao.getAllUnsyncedAttendance()
+        if (pending.isEmpty()) return 0
+
+        val currentUid = currentScannerUid()
+        var uploadedCount = 0
+
+        for (entity in pending) {
+            val record = entity.toDomain()
+            val scannedBy = record.scannedByUid.ifBlank { currentUid }
+            require(scannedBy.isNotBlank()) { "Cannot upload attendance without a signed-in scanner UID" }
+
+            val cachedEvent = scannerDao.getEvent(record.eventId)
+            val isLateQrUpload = if (record.method == "qr" && cachedEvent != null && cachedEvent.startTimeMillis > 0L) {
+                val checkinClosesMillis = CheckInWindow.closesAtMillis(cachedEvent.startTimeMillis)
+                System.currentTimeMillis() > checkinClosesMillis + 24 * 60 * 60_000L
+            } else {
+                false
+            }
+
+            val payload = buildAttendancePayload(
+                record = record,
+                scannedBy = scannedBy,
+                scannedAt = Timestamp(Date(record.scannedAtMillis)),
+                eventEnd = Timestamp(Date(record.eventEndMillis)),
+                uploadedAt = FieldValue.serverTimestamp(),
+                isLateQrUpload = isLateQrUpload
+            )
+
+            val docRef = firestore.collection("events")
+                .document(record.eventId)
+                .collection("attendance")
+                .document(record.userId)
+
+            try {
+                // Single set() write only (no SetOptions.merge) — Firestore rules reject overwrites.
+                docRef.set(payload).await()
+                val syncedState = if (payload["status"] == "verified") "SYNCED_VERIFIED" else "SYNCED_NEEDS_REVIEW"
+                scannerDao.updateSyncState(record.eventId, record.userId, syncedState)
+                uploadedCount++
+            } catch (e: FirebaseNetworkException) {
+                throw IOException("No connection", e)
+            } catch (e: FirebaseFirestoreException) {
+                when (e.code) {
+                    FirebaseFirestoreException.Code.UNAVAILABLE ->
+                        throw IOException("No connection", e)
+                    FirebaseFirestoreException.Code.PERMISSION_DENIED -> {
+                        val alreadyExists = runCatching { docRef.get().await().exists() }.getOrDefault(false)
+                        if (alreadyExists) {
+                            scannerDao.updateSyncState(record.eventId, record.userId, "DUPLICATE")
+                        } else if (record.method == "qr" && payload["status"] == "verified") {
+                            // Server clock may have crossed the 24h late-upload threshold; retry once as needs_review.
+                            val fallbackPayload = buildAttendancePayload(
+                                record = record,
+                                scannedBy = scannedBy,
+                                scannedAt = Timestamp(Date(record.scannedAtMillis)),
+                                eventEnd = Timestamp(Date(record.eventEndMillis)),
+                                uploadedAt = FieldValue.serverTimestamp(),
+                                isLateQrUpload = true
+                            )
+                            try {
+                                docRef.set(fallbackPayload).await()
+                                scannerDao.updateSyncState(record.eventId, record.userId, "SYNCED_NEEDS_REVIEW")
+                                uploadedCount++
+                            } catch (retryNet: FirebaseNetworkException) {
+                                throw IOException("No connection", retryNet)
+                            } catch (retryFs: FirebaseFirestoreException) {
+                                if (retryFs.code == FirebaseFirestoreException.Code.UNAVAILABLE) {
+                                    throw IOException("No connection", retryFs)
+                                } else {
+                                    scannerDao.updateSyncState(record.eventId, record.userId, "REJECTED")
+                                }
+                            }
+                        } else {
+                            scannerDao.updateSyncState(record.eventId, record.userId, "REJECTED")
+                        }
+                    }
+                    else -> throw e
+                }
+            }
+        }
+
+        return uploadedCount
+    }
+
+    companion object {
+        /**
+         * Builds the Firestore document map matching the strict PR #16 attendance rules:
+         * omits any optional/null fields instead of writing nulls.
+         */
+        internal fun buildAttendancePayload(
+            record: PendingAttendance,
+            scannedBy: String,
+            scannedAt: Any,
+            eventEnd: Any,
+            uploadedAt: Any,
+            isLateQrUpload: Boolean = false
+        ): Map<String, Any> = buildMap {
+            put("userId", record.userId)
+            put("studentName", record.studentName)
+            put("maskedId", record.maskedId)
+            put("method", record.method)
+            put("scannedAt", scannedAt)
+            put("uploadedAt", uploadedAt)
+            put("scannedBy", scannedBy)
+            put("points", record.points)
+            put("eventEnd", eventEnd)
+
+            if (record.method == "qr") {
+                put("status", if (isLateQrUpload) "needs_review" else "verified")
+                record.slot?.let { put("slot", it) }
+                record.code?.takeIf { it.isNotBlank() }?.let { put("code", it) }
+            } else {
+                put("status", "needs_review")
+                record.reason?.takeIf { it.isNotBlank() }?.let { put("reason", it) }
+                record.idCheckMethod?.takeIf { it.isNotBlank() }?.let { put("idCheckMethod", it) }
+            }
+        }
+    }
 }
