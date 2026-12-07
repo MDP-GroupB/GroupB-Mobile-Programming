@@ -41,6 +41,16 @@ fun EventDetailsScreen(
             event.bookingCutoffMillis > 0L &&
             System.currentTimeMillis() < event.bookingCutoffMillis
 
+    val bookingButtonLabel = when {
+        event.status != "approved" -> "Booking unavailable"
+        placesLeft <= 0 -> "Event full"
+        event.bookingCutoffMillis <= 0L -> "Booking unavailable"
+        System.currentTimeMillis() >= event.bookingCutoffMillis -> "Booking closed"
+        !bookingReady -> "Booking unavailable"
+        isBooking -> "Booking..."
+        else -> "Book this event"
+    }
+
 
     Column(
         modifier = Modifier
@@ -87,36 +97,19 @@ fun EventDetailsScreen(
 
         HorizontalDivider()
 
-        if (!bookingOpen) {
-            Text(
-                text = "Booking is unavailable for this event.",
-                color = MaterialTheme.colorScheme.error
-            )
-        }
-
         Button(
             onClick = onBook,
             enabled = bookingReady && bookingOpen && !isBooking,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text(
-                if (isBooking) "Booking..."
-                else "Book this event"
-            )
+            Text(bookingButtonLabel)
         }
+
 
         if (bookingMessage != null) {
             Text(
                 text = bookingMessage,
                 color = MaterialTheme.colorScheme.primary
-            )
-        }
-
-
-        if (!bookingReady) {
-            Text(
-                text = "Booking will be enabled after Firebase integration.",
-                style = MaterialTheme.typography.bodySmall
             )
         }
     }
