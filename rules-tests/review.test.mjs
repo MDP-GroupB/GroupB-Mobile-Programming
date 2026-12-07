@@ -2,7 +2,7 @@
 // Reviewers: the event manager, the president and VP, and team members with Can review (reviewer@).
 import { after, before, beforeEach, test } from 'node:test';
 import { assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, serverTimestamp, setDoc, Timestamp, updateDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, serverTimestamp, setDoc, Timestamp, updateDoc } from 'firebase/firestore';
 import { as, EVENT, seed, startEnv } from './setup.mjs';
 
 let env;
@@ -62,6 +62,12 @@ test("denied: a student cannot read another student's record", async () => {
 test('allowed: a reviewer reads the record', async () => {
   await assertSucceeds(getDoc(doc(as(env, 'reviewer'), PATH)));
 });
-test('denied: a team member without Can review cannot read the record', async () => {
-  await assertFails(getDoc(doc(as(env, 'committee'), PATH)));
+test('allowed: a scanner can open one record, to tell a duplicate from a rejection (PR #18)', async () => {
+  await assertSucceeds(getDoc(doc(as(env, 'committee'), PATH)));
+});
+test('denied: a team member without Can review cannot list all the records', async () => {
+  await assertFails(getDocs(collection(as(env, 'committee'), `events/${EVENT}/attendance`)));
+});
+test("denied: another club's manager cannot open a record at this event", async () => {
+  await assertFails(getDoc(doc(as(env, 'manager2'), PATH)));
 });
