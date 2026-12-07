@@ -12,6 +12,7 @@ import com.groupb.scpd.data.pass.SeedStore
 import com.groupb.scpd.data.proposal.FirestoreProposalRepository
 import com.groupb.scpd.data.proposal.ProposalDraftStore
 import com.groupb.scpd.data.proposal.ProposalRepository
+import com.groupb.scpd.data.scanner.AttendanceUploadWorker
 import com.groupb.scpd.data.scanner.FirestoreScannerRepository
 import com.groupb.scpd.data.scanner.ScannerRepository
 import java.io.File
@@ -57,4 +58,7 @@ class AppContainer(context: Context) {
     val attendanceAndPointsRepository: AttendanceAndPointsRepository by lazy {
         AttendanceAndPointsRepository()
     }
+
+    /** Area D: schedules WorkManager to upload queued offline scans once connected. */
+    val enqueueAttendanceUpload: () -> Unit = { AttendanceUploadWorker.enqueue(appContext) }
 }
