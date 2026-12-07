@@ -38,6 +38,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.groupb.scpd.ui.booking.DiscoverViewModel
 import com.groupb.scpd.ui.booking.MyBookingsViewModel
+import com.groupb.scpd.ui.pass.PointsAndStatusScreen
+import com.groupb.scpd.ui.pass.ReviewerScreen
+
 @Composable
 fun AppNavHost(
     navController: NavHostController = rememberNavController()
@@ -110,6 +113,13 @@ fun AppNavHost(
                     onPass = {
                         navController.navigate(Routes.PASS)
                     },
+                    onPoints = {
+                        navController.navigate(Routes.POINTS)
+                    },
+                    onReviewer = {
+                        navController.navigate(Routes.REVIEWER)
+                    },
+
                     onManageEvents = {
                         navController.navigate(Routes.CLUB_HOME)
                     },
@@ -323,9 +333,16 @@ fun AppNavHost(
                 onBack = { navController.popBackStack() }
             )
         }
-
         composable(Routes.PASS) {
-            PassScreen()
+            PassScreen(appContainer = app.container)
+        }
+
+        composable(Routes.POINTS) {
+            PointsAndStatusScreen(appContainer = app.container)
+        }
+
+        composable(Routes.REVIEWER) {
+            ReviewerScreen(appContainer = app.container)
         }
     }
 }

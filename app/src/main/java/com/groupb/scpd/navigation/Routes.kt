@@ -1,26 +1,18 @@
-
 package com.groupb.scpd.navigation
 
-/** Route names for the top-level screens. */
 object Routes {
-    const val HOME = "home"
-    const val SIGN_IN = "sign_in"
-    const val STUDENT_HOME = "student_home"
-    const val CLUB_HOME = "club_home"
-
-    // Area A: Proposal
-    const val PROPOSAL_FORM = "proposal_form"
-
-    // Area B: Booking
+    const val HOME = "home"                     // Area A: the menu after sign-in. Its buttons depend on the user's role.
+    const val SIGN_IN = "sign_in"               // Area A: the sign-in form
+    const val STUDENT_HOME = "student_home"     // Area B: Discover events
+    // Area B: My Bookings
     const val MY_BOOKINGS = "my_bookings"
+    const val CLUB_HOME = "club_home"           // Area A: Manage events
+    const val PROPOSAL_FORM = "proposal_form"   // Area A: the event proposal form (C1)
+    const val SCANNER_HOME = "scanner_home"     // Area D: Scanner
+    const val PASS = "pass"                     // Area C: Pass QR screen
+    const val POINTS = "points"                 // Area C: My SCPD points & attendance status
+    const val REVIEWER = "reviewer"             // Area C: Reviewer screens
 
-    // Area C: Pass
-    const val PASS = "pass"
-
-    // Area D: Scanner
-    const val SCANNER_HOME = "scanner_home"
-    const val SCAN = "scan/{eventId}"
-
-    fun scanRoute(eventId: String): String =
-        "scan/${android.net.Uri.encode(eventId)}"
+    const val SCAN = "scan/{eventId}"           // Area D: QR & paste-code scan screen
+    fun scanRoute(eventId: String): String = "scan/${android.net.Uri.encode(eventId)}"
 }

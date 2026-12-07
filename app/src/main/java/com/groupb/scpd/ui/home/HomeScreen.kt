@@ -25,6 +25,8 @@ fun HomeScreen(
     onDiscover: () -> Unit,
     onMyBookings: () -> Unit,
     onPass: () -> Unit,
+    onPoints: () -> Unit = {},
+    onReviewer: () -> Unit = {},
     onManageEvents: () -> Unit,
     onScanner: () -> Unit,
     onSignOut: () -> Unit,
@@ -50,10 +52,12 @@ fun HomeScreen(
 
             Button(onClick = onDiscover, modifier = Modifier.fillMaxWidth()) { Text("Discover events") }
             Button(onClick = onPass, modifier = Modifier.fillMaxWidth()) { Text("My pass") }
+            Button(onClick = onPoints, modifier = Modifier.fillMaxWidth()) { Text("My SCPD points") }
             if (profile.isManager) {
                 Button(onClick = onManageEvents, modifier = Modifier.fillMaxWidth()) { Text("Manage events") }
             }
             Button(onClick = onScanner, modifier = Modifier.fillMaxWidth()) { Text("Committee tools") }
+            Button(onClick = onReviewer, modifier = Modifier.fillMaxWidth()) { Text("Reviewer queue") }
         }
         OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text("Sign out") }
     }
