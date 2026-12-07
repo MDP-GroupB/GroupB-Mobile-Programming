@@ -22,7 +22,6 @@ import com.groupb.scpd.data.model.isManager
 @Composable
 fun HomeScreen(
     profile: UserProfile,
-    canScan: Boolean,
     onDiscover: () -> Unit,
     onPass: () -> Unit,
     onManageEvents: () -> Unit,
@@ -45,10 +44,7 @@ fun HomeScreen(
             if (profile.isManager) {
                 Button(onClick = onManageEvents, modifier = Modifier.fillMaxWidth()) { Text("Manage events") }
             }
-            // Event manager, president/VP or invited team member only.
-            if (canScan) {
-                Button(onClick = onScanner, modifier = Modifier.fillMaxWidth()) { Text("Committee tools") }
-            }
+            Button(onClick = onScanner, modifier = Modifier.fillMaxWidth()) { Text("Committee tools") }
         }
         OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text("Sign out") }
     }

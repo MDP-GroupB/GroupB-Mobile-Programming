@@ -16,13 +16,17 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/** canScan = show "Committee tools". Hidden until the check says yes. */
-data class HomeUiState(val canScan: Boolean = false)
+/** Which committee tools Home shows. Both stay hidden until the check says yes. */
+data class HomeUiState(
+    val canScan: Boolean = false,     // "Committee tools"
+    val canReview: Boolean = false,   // "Reviewer queue"
+)
 
 /**
- * Decides which tools Home shows (R6). Scanner access: the event manager, the club's
- * president/VP, or an invited team member. The Security Rules enforce the same thing,
- * so hiding the button is for tidiness, not security.
+ * Decides which tools Home shows (R6), matching the Security Rules:
+ * - scan:   the event manager, the club's president/VP, or an invited team member;
+ * - review: the event manager, the club's president/VP, or a team member with Can review.
+ * The rules enforce the same thing, so hiding buttons is for tidiness, not security.
  */
 class HomeViewModel(private val repository: ScanAccessRepository) : ViewModel() {
 
@@ -36,17 +40,23 @@ class HomeViewModel(private val repository: ScanAccessRepository) : ViewModel() 
         if (email == checkedEmail) return              // already checked for this user
         checkedEmail = email
         when {
-            profile.isAdmin -> _state.value = HomeUiState(canScan = false)
-            profile.isManager -> _state.value = HomeUiState(canScan = true)   // no lookup needed
+            profile.isAdmin -> _state.value = HomeUiState()
+            profile.isManager -> _state.value = HomeUiState(canScan = true, canReview = true)   // no lookup needed
             else -> viewModelScope.launch {
-                val canScan = try {
-                    repository.isClubOfficer(email) || repository.isOnAnyEventTeam(email)
+                _state.value = try {
+                    if (repository.isClubOfficer(email)) {
+                        HomeUiState(canScan = true, canReview = true)
+                    } else {
+                        HomeUiState(
+                            canScan = repository.isOnAnyEventTeam(email),
+                            canReview = repository.isReviewerOnAnyTeam(email),
+                        )
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    false   // offline or refused: keep the button hidden
+                    HomeUiState()   // offline or refused: keep both buttons hidden
                 }
-                _state.value = HomeUiState(canScan = canScan)
             }
         }
     }

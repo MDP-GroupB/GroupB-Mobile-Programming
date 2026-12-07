@@ -4,7 +4,6 @@ import com.groupb.scpd.data.model.UserProfile
 import com.groupb.scpd.testutil.MainDispatcherRule
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -15,54 +14,48 @@ class HomeViewModelTest {
 
     private val repo = FakeScanAccessRepository()
     private fun student(email: String) = UserProfile(name = "S", email = email, maskedId = "203***11")
+    private fun stateFor(profile: UserProfile): HomeUiState = HomeViewModel(repo).apply { start(profile) }.state.value
 
-    @Test fun `event manager sees Committee tools without a lookup`() = runTest {
-        val vm = HomeViewModel(repo)
-        vm.start(UserProfile(email = "manager@example.com", managedClubId = "robotics-club"))
-        assertTrue(vm.state.value.canScan)
+    @Test fun `event manager sees both tools without a lookup`() = runTest {
+        assertEquals(HomeUiState(canScan = true, canReview = true),
+            stateFor(UserProfile(email = "manager@example.com", managedClubId = "robotics-club")))
         assertTrue(repo.asked.isEmpty())
     }
 
-    @Test fun `president or VP sees Committee tools`() = runTest {
+    @Test fun `president or VP sees both tools`() = runTest {
         repo.officers += "president@example.com"
-        val vm = HomeViewModel(repo)
-        vm.start(student("president@example.com"))
-        assertTrue(vm.state.value.canScan)
+        assertEquals(HomeUiState(canScan = true, canReview = true), stateFor(student("president@example.com")))
     }
 
-    @Test fun `invited team member sees Committee tools`() = runTest {
+    @Test fun `team member without Can review sees only Committee tools`() = runTest {
         repo.teamMembers += "committee@example.com"
-        val vm = HomeViewModel(repo)
-        vm.start(student("committee@example.com"))
-        assertTrue(vm.state.value.canScan)
+        assertEquals(HomeUiState(canScan = true, canReview = false), stateFor(student("committee@example.com")))
     }
 
-    @Test fun `ordinary student does not see Committee tools`() = runTest {
-        val vm = HomeViewModel(repo)
-        vm.start(student("student1@example.com"))
-        assertFalse(vm.state.value.canScan)
+    @Test fun `team member with Can review sees both tools`() = runTest {
+        repo.teamMembers += "reviewer@example.com"
+        repo.teamReviewers += "reviewer@example.com"
+        assertEquals(HomeUiState(canScan = true, canReview = true), stateFor(student("reviewer@example.com")))
     }
 
-    @Test fun `admin never sees Committee tools`() = runTest {
-        val vm = HomeViewModel(repo)
-        vm.start(UserProfile(email = "admin@example.com", role = "admin"))
-        assertFalse(vm.state.value.canScan)
+    @Test fun `ordinary student sees neither tool`() = runTest {
+        assertEquals(HomeUiState(), stateFor(student("student1@example.com")))
+    }
+
+    @Test fun `admin sees neither tool and nothing is looked up`() = runTest {
+        assertEquals(HomeUiState(), stateFor(UserProfile(email = "admin@example.com", role = "admin")))
         assertTrue(repo.asked.isEmpty())
     }
 
-    @Test fun `offline keeps the button hidden`() = runTest {
+    @Test fun `offline keeps both tools hidden`() = runTest {
         repo.officers += "president@example.com"
         repo.offline = true
-        val vm = HomeViewModel(repo)
-        vm.start(student("president@example.com"))
-        assertFalse(vm.state.value.canScan)
+        assertEquals(HomeUiState(), stateFor(student("president@example.com")))
     }
 
     @Test fun `email is lowercased before the lookup`() = runTest {
         repo.officers += "president@example.com"
-        val vm = HomeViewModel(repo)
-        vm.start(student(" President@Example.com "))
-        assertTrue(vm.state.value.canScan)
+        assertEquals(HomeUiState(canScan = true, canReview = true), stateFor(student(" President@Example.com ")))
         assertEquals("president@example.com", repo.asked.first())
     }
 }

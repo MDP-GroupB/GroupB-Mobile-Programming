@@ -11,6 +11,8 @@ object Routes {
     fun eventTeamRoute(eventId: String): String = "event_team/${android.net.Uri.encode(eventId)}"
     const val SCANNER_HOME = "scanner_home"     // Area D: Scanner
     const val PASS = "pass"                     // Area C: Pass QR screen
+    const val POINTS = "points"                 // Area C: My SCPD points & attendance status
+    const val REVIEWER = "reviewer"             // Area C: Reviewer screens
 
     const val SCAN = "scan/{eventId}"           // Area D: QR & paste-code scan screen
     fun scanRoute(eventId: String): String = "scan/${android.net.Uri.encode(eventId)}"

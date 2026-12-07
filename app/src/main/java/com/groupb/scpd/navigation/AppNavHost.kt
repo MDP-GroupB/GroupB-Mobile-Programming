@@ -12,8 +12,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.groupb.scpd.ui.booking.DiscoverScreen
+import com.groupb.scpd.ui.common.PlaceholderScreen
 import com.groupb.scpd.ui.home.HomeScreen
-import com.groupb.scpd.ui.home.HomeViewModel
 import com.groupb.scpd.ui.pass.PassScreen
 import com.groupb.scpd.ui.proposal.ManageEventsRoute
 import com.groupb.scpd.ui.proposal.ProposalFormRoute
@@ -67,20 +67,15 @@ fun AppNavHost(
             )
         }
 
-        // Student Home screen and role navigation
+        // Megan's Home screen and role navigation
         composable(Routes.HOME) {
             if (profile == null) {
                 LaunchedEffect(Unit) {
                     goToSignIn()
                 }
             } else {
-                val homeViewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory)
-                val homeState by homeViewModel.state.collectAsStateWithLifecycle()
-                LaunchedEffect(profile) { homeViewModel.start(profile) }
-
                 HomeScreen(
                     profile = profile,
-                    canScan = homeState.canScan,
                     onDiscover = {
                         navController.navigate(Routes.STUDENT_HOME)
                     },

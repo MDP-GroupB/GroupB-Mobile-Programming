@@ -6,19 +6,17 @@ import java.io.IOException
 /** In-memory ScanAccessRepository for tests. */
 class FakeScanAccessRepository : ScanAccessRepository {
     val officers = mutableSetOf<String>()
-    val teamMembers = mutableSetOf<String>()
+    val teamMembers = mutableSetOf<String>()   // on a team (can scan)
+    val teamReviewers = mutableSetOf<String>() // on a team with Can review
     var offline = false
-    val asked = mutableListOf<String>()   // every email looked up
+    val asked = mutableListOf<String>()        // every email looked up
 
-    override suspend fun isClubOfficer(email: String): Boolean {
+    private fun check(email: String) {
         asked += email
         if (offline) throw IOException("No connection")
-        return email in officers
     }
 
-    override suspend fun isOnAnyEventTeam(email: String): Boolean {
-        asked += email
-        if (offline) throw IOException("No connection")
-        return email in teamMembers
-    }
+    override suspend fun isClubOfficer(email: String): Boolean { check(email); return email in officers }
+    override suspend fun isOnAnyEventTeam(email: String): Boolean { check(email); return email in teamMembers }
+    override suspend fun isReviewerOnAnyTeam(email: String): Boolean { check(email); return email in teamReviewers }
 }
