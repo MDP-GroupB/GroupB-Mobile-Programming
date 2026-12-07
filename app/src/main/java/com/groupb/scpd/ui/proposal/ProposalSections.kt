@@ -1,12 +1,24 @@
 package com.groupb.scpd.ui.proposal
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.groupb.scpd.domain.proposal.Budget
+import com.groupb.scpd.domain.proposal.BudgetRow
 import com.groupb.scpd.domain.proposal.CommitteeRow
 import com.groupb.scpd.domain.proposal.EventScale
 import com.groupb.scpd.domain.proposal.EventType
+import com.groupb.scpd.domain.proposal.ItineraryRow
 import com.groupb.scpd.domain.proposal.ProposalDraft
 import com.groupb.scpd.domain.proposal.ProposalProblem
 import com.groupb.scpd.domain.proposal.ProposalProblem.*
@@ -159,3 +171,89 @@ private val timelineColumns: List<TableColumn<TimelineRow>> = listOf(
     TableColumn("Task", { it.task }, { r, v -> r.copy(task = v) }, placeholder = "e.g. EPF submission"),
     TableColumn("Dept", { it.dept }, { r, v -> r.copy(dept = v) }, required = false, placeholder = "e.g. SA Office or Organising Chairperson"),
 )
+
+/** EPF 5.0: event details and itinerary, in time order. */
+@Composable
+fun ItinerarySection(draft: ProposalDraft, problems: List<ProposalProblem>, onEdit: Edit) {
+    Text(
+        "List each activity in time order. Use the 24-hour clock, e.g. 14 Nov 2026 0700.",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    EditableTable(
+        rowName = "Activity",
+        rows = draft.details.itinerary,
+        columns = itineraryColumns,
+        newRow = { ItineraryRow() },
+        addLabel = "+ Add activity",
+        error = problems.messageFor(MISSING_ITINERARY, INCOMPLETE_ITINERARY),
+    ) { rows -> onEdit { it.copy(details = it.details.copy(itinerary = rows)) } }
+}
+
+private val itineraryColumns: List<TableColumn<ItineraryRow>> = listOf(
+    TableColumn("Date & time (24-hr)", { it.dateTime }, { r, v -> r.copy(dateTime = v) }, placeholder = "e.g. 14 Nov 2026 0700"),
+    TableColumn("Activity / task", { it.activity }, { r, v -> r.copy(activity = v) }, placeholder = "e.g. Robot building"),
+    TableColumn("Details", { it.details }, { r, v -> r.copy(details = v) }, required = false, placeholder = "What happens", multiLine = true),
+    TableColumn("Venue", { it.venue }, { r, v -> r.copy(venue = v) }, placeholder = "e.g. BB80"),
+    TableColumn("Person in charge", { it.pic }, { r, v -> r.copy(pic = v) }, placeholder = "e.g. Chairperson"),
+)
+
+/** EPF 6.0: tentative budget. Totals and profit or loss are worked out as the manager types. */
+@Composable
+fun BudgetSection(draft: ProposalDraft, problems: List<ProposalProblem>, onEdit: Edit) {
+    val d = draft.details
+    val error = problems.messageFor(INCOMPLETE_BUDGET)
+    Text(
+        "Add each expected income and expense in RM. Leave a list empty if there is none.",
+        style = MaterialTheme.typography.bodySmall,
+    )
+
+    FieldLabel("Estimated income")
+    EditableTable(
+        rowName = "Income",
+        rows = d.income,
+        columns = budgetColumns,
+        newRow = { BudgetRow() },
+        addLabel = "+ Add income",
+        // Show the message only under the list that has an incomplete line.
+        error = error?.takeIf { d.income.any { !Budget.isComplete(it) } },
+    ) { rows -> onEdit { it.copy(details = it.details.copy(income = rows)) } }
+
+    FieldLabel("Estimated expenses")
+    EditableTable(
+        rowName = "Expense",
+        rows = d.expenses,
+        columns = budgetColumns,
+        newRow = { BudgetRow() },
+        addLabel = "+ Add expense",
+        error = error?.takeIf { d.expenses.any { !Budget.isComplete(it) } },
+    ) { rows -> onEdit { it.copy(details = it.details.copy(expenses = rows)) } }
+
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            TotalLine("Total income", Budget.total(d.income))
+            TotalLine("Total expenses", Budget.total(d.expenses))
+            TotalLine("Budgeted profit / loss", Budget.profitOrLoss(d), bold = true)
+        }
+    }
+}
+
+private val budgetColumns: List<TableColumn<BudgetRow>> = listOf(
+    TableColumn("Description", { it.description }, { r, v -> r.copy(description = v) }, placeholder = "e.g. Registration fees"),
+    TableColumn(
+        "Amount (RM)", { it.amount }, { r, v -> r.copy(amount = v) }, KeyboardType.Decimal,
+        placeholder = "e.g. 2860", valid = { Budget.amount(it) != null },
+    ),
+)
+
+/** One line of the totals card. A loss is shown in red. */
+@Composable
+private fun TotalLine(label: String, value: Double, bold: Boolean = false) {
+    Row(Modifier.fillMaxWidth()) {
+        Text(label, Modifier.weight(1f), fontWeight = if (bold) FontWeight.Bold else null)
+        Text(
+            Budget.formatRm(value),
+            fontWeight = if (bold) FontWeight.Bold else null,
+            color = if (value < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}

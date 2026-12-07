@@ -27,8 +27,10 @@ class TableColumn<T>(
     val get: (T) -> String,
     val set: (T, String) -> T,
     val keyboard: KeyboardType = KeyboardType.Text,
-    val required: Boolean = true,      // an empty required box turns red when the page has a problem
-    val placeholder: String? = null,   // grey example inside the empty box, e.g. "e.g. 22 October 2026"
+    val required: Boolean = true,      // a required box turns red when the page has a problem and it is not valid
+    val placeholder: String? = null,   // grey example inside the empty box, e.g. "e.g. 22 Oct 2026"
+    val valid: (String) -> Boolean = { it.isNotBlank() },   // e.g. an amount must be a number
+    val multiLine: Boolean = false,    // for longer answers such as itinerary details
 )
 
 /**
@@ -64,10 +66,11 @@ fun <T> EditableTable(
                             OutlinedTextField(
                                 value = value,
                                 onValueChange = { v -> onChange(rows.mapIndexed { i, r -> if (i == index) column.set(r, v) else r }) },
-                                singleLine = true,
+                                singleLine = !column.multiLine,
+                                minLines = if (column.multiLine) 2 else 1,
                                 placeholder = column.placeholder?.let { { Text(it) } },
                                 // Only the empty required boxes turn red, so the manager sees exactly what to fill in.
-                                isError = error != null && column.required && value.isBlank(),
+                                isError = error != null && column.required && !column.valid(value),
                                 keyboardOptions = KeyboardOptions(keyboardType = column.keyboard),
                                 modifier = Modifier.fillMaxWidth(),
                             )

@@ -119,6 +119,8 @@ fun ProposalFormScreen(
                     FormSection.OBJECTIVES -> ObjectivesSection(state.draft, state.problems, onEdit)
                     FormSection.COMMITTEE -> CommitteeSection(state.draft, state.problems, onEdit)
                     FormSection.TIMELINE -> TimelineSection(state.draft, state.problems, onEdit)
+                    FormSection.ITINERARY -> ItinerarySection(state.draft, state.problems, onEdit)
+                    FormSection.BUDGET -> BudgetSection(state.draft, state.problems, onEdit)
                 }
             }
         }

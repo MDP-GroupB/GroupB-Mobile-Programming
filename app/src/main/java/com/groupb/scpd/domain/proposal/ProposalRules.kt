@@ -60,8 +60,10 @@ enum class FormSection(val title: String) {
     SUMMARY("Summary of event proposal"),
     SAFAS("Event SAFAS"),
     OBJECTIVES("Objectives and Description"),
-    COMMITTEE("Event team committee"),   // EPF 3.0
-    TIMELINE("Project timeline"),        // EPF 3.1
+    COMMITTEE("Event team committee"),          // EPF 3.0
+    TIMELINE("Project timeline"),               // EPF 3.1
+    ITINERARY("Event details & itinerary"),     // EPF 5.0
+    BUDGET("Tentative budget"),                 // EPF 6.0
 }
 
 /** Each thing that can stop a submission: the page it is on, and the message the manager sees (C1). */
@@ -89,6 +91,9 @@ enum class ProposalProblem(val section: FormSection, val message: String) {
     INCOMPLETE_COMMITTEE(FormSection.COMMITTEE, "Fill in the role, name, contact number and student ID of every committee member."),
     MISSING_TIMELINE(FormSection.TIMELINE, "Add at least one milestone to the timeline."),
     INCOMPLETE_TIMELINE(FormSection.TIMELINE, "Fill in the deadline and task of every milestone."),
+    MISSING_ITINERARY(FormSection.ITINERARY, "Add at least one activity to the itinerary."),
+    INCOMPLETE_ITINERARY(FormSection.ITINERARY, "Fill in the date and time, activity, venue and person in charge of every activity."),
+    INCOMPLETE_BUDGET(FormSection.BUDGET, "Give every budget line a description and an amount in RM (0 or more)."),
 }
 
 object ProposalRules {
@@ -159,6 +164,16 @@ object ProposalRules {
             timeline.isEmpty() -> add(ProposalProblem.MISSING_TIMELINE)
             timeline.any { it.deadline.isBlank() || it.task.isBlank() } -> add(ProposalProblem.INCOMPLETE_TIMELINE)
         }
+
+        // EPF 5.0: at least one activity. Details may be empty; everything else is required.
+        val itinerary = d.details.itinerary
+        when {
+            itinerary.isEmpty() -> add(ProposalProblem.MISSING_ITINERARY)
+            itinerary.any { it.dateTime.isBlank() || it.activity.isBlank() || it.venue.isBlank() || it.pic.isBlank() } ->
+                add(ProposalProblem.INCOMPLETE_ITINERARY)
+        }
+        // EPF 6.0: either list may be empty (a free event has no income), but every line must be complete.
+        if ((d.details.income + d.details.expenses).any { !Budget.isComplete(it) }) add(ProposalProblem.INCOMPLETE_BUDGET)
     }
 
     /** The first problem only, or null when the proposal is ready. */

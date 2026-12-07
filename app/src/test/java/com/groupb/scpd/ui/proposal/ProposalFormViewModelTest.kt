@@ -6,6 +6,7 @@ import com.groupb.scpd.domain.proposal.EpfDetails
 import com.groupb.scpd.domain.proposal.EventScale
 import com.groupb.scpd.domain.proposal.EventType
 import com.groupb.scpd.domain.proposal.FormSection
+import com.groupb.scpd.domain.proposal.ItineraryRow
 import com.groupb.scpd.domain.proposal.ProposalDraft
 import com.groupb.scpd.domain.proposal.ProposalProblem
 import com.groupb.scpd.domain.proposal.TimelineRow
@@ -69,6 +70,15 @@ class ProposalFormViewModelTest {
                 )
             ),
             timeline = listOf(TimelineRow("20 November 2026", "EPF submission", "SA Office")),
+            itinerary = listOf(
+                ItineraryRow(
+                    "25 Nov 2026 1800",
+                    "Robot building",
+                    "",
+                    "BB80",
+                    "Organising Chairperson"
+                )
+            ),
         ),
     )
 

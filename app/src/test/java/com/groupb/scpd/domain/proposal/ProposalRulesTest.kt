@@ -33,6 +33,7 @@ class ProposalRulesTest {
         details = EpfDetails(
             committee = listOf(CommitteeRow("Organising Chairperson", "Club President", "0123456789", "20366666")),
             timeline = listOf(TimelineRow("20 November 2026", "EPF submission", "SA Office")),
+            itinerary = listOf(ItineraryRow("25 Nov 2026 1800", "Robot building", "", "BB80", "Organising Chairperson")),
         ),
     )
 
@@ -109,6 +110,18 @@ class ProposalRulesTest {
             ProposalProblem.INCOMPLETE_TIMELINE,
             problem(complete.copy(details = complete.details.copy(timeline = listOf(TimelineRow("", "Planning", ""))))),
         )
+    }
+
+    @Test fun `an itinerary activity is required`() = assertEquals(
+        ProposalProblem.MISSING_ITINERARY,
+        problem(complete.copy(details = complete.details.copy(itinerary = emptyList()))),
+    )
+
+    @Test fun `a budget line needs a valid amount`() {
+        val bad = complete.details.copy(expenses = listOf(BudgetRow("Pizza", "abc")))
+        assertEquals(ProposalProblem.INCOMPLETE_BUDGET, problem(complete.copy(details = bad)))
+        val good = complete.details.copy(expenses = listOf(BudgetRow("Pizza", "RM 120.50")))
+        assertNull(problem(complete.copy(details = good)))
     }
 
 }
