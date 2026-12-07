@@ -40,7 +40,7 @@ On an **Approved** event in Manage events, tap **Event team**.
 - The Security Rules enforce the same thing on the server: try `manager2@example.com` (Chess Club) with `test-event-1`; the roster download is refused.
 
 ### Area A: Security Rules, tested
-The rules now check every write that matters, and 94 automatic tests prove it (see the README):
+The rules now check every write that matters, and 96 automatic tests prove it (see the README):
 - **Bookings:** only before the T-15 cut-off, never above capacity, with 120 slot hashes and the student's own name; the place count changes in the same write as the booking or cancellation.
 - **Attendance records:** only from someone who can scan the event, only for a confirmed booking, inside the check-in window, with a real pass code for that 20-second slot (its SHA-256 must match the booking's hash), the event's exact points, and no second record. Manual entries always wait for review.
 - **Reviewing (C10):** only the event manager, president, vice-president or a team member with Can review; a rejection needs a reason; a record is reviewed once.

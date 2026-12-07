@@ -114,7 +114,7 @@ No `ended` status is stored. Points are credited only after an event ends, and n
 
 ## events/{eventId}/team
 
-The event manager, the club's president and vice-president can scan automatically. Anyone else can scan an event only if `events/{eventId}/team/{email}` exists, and can review only if it has `canReview: true` (C3, C10). The manager adds a member by typing their email: the app looks it up in `directory`, shows the name and masked ID to confirm, then saves the team document with the lowercase email as its ID. The manager adds a member by typing their email. The app looks it up in `directory`, shows the name and masked ID to confirm, then saves the team document with the email as its ID. The rules check that ID against `request.auth.token.email`, the email of the signed-in user.
+The event manager, the club's president and vice-president can scan automatically. Anyone else can scan an event only if `events/{eventId}/team/{email}` exists, and can review only if it has `canReview: true` (C3, C10). The manager adds a member by typing their email: the app looks it up in directory, shows the name and masked ID to confirm, then saves the team document with the lowercase email as its ID. The rules check that ID against request.auth.token.email, the email of the signed-in user.
 
 | Field | Type | Written by | Notes |
 | --- | --- | --- | --- |

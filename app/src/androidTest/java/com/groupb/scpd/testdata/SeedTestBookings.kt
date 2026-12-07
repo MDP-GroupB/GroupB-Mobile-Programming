@@ -10,6 +10,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.junit.Ignore
 import org.junit.runner.RunWith
 
 /**
@@ -26,6 +27,7 @@ class SeedTestBookings {
     private val db = FirebaseFirestore.getInstance()
 
     @Test
+    @Ignore("Manual seeding only")
     fun giveTestEvent1RealBookings() = runBlocking {
         for (email in STUDENTS) {
             val uid = auth.signInWithEmailAndPassword(email, PASSWORD).await().user!!.uid
