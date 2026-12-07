@@ -37,6 +37,7 @@ private class FakeScannerRepository : ScannerRepository {
     override fun observePendingAttendance(eventId: String): Flow<List<PendingAttendance>> =
         MutableStateFlow(emptyList())
     override fun currentScannerUid(): String = ""
+    override suspend fun uploadPendingAttendance(): Int = 0
 }
 
 class PrepareScannerViewModelTest {
