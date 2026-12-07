@@ -29,42 +29,132 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys();
     }
 
-    // ================= Event helpers =================
+    // ================= Scan access =================
+    // Team document IDs are lowercase emails, so always compare lowercase.
+    function myEmail() {
+      return request.auth.token.email.lower();
+    }
+    // The club that runs this event.
+    function eventClubId(eventId) {
+      return get(/databases/$(database)/documents/events/$(eventId)).data.clubId;
+    }
+    // The club's president or vice-president (lowercase emails in clubs/{clubId}.officerEmails).
+    function isOfficerOf(clubId) {
+      return signedIn()
+        && myEmail() in get(/databases/$(database)/documents/clubs/$(clubId)).data.get('officerEmails', []);
+    }
+    // Event manager, president/VP, or an invited team member.
+    function canScanEvent(eventId) {
+      let clubId = eventClubId(eventId);
+      return signedIn() && (
+        isManagerOf(clubId)
+        || isOfficerOf(clubId)
+        || exists(/databases/$(database)/documents/events/$(eventId)/team/$(myEmail()))
+      );
+    }
+
+    // Event manager, president/VP, or a team member with "Can review" ticked (C3, C10).
+    function canReviewEvent(eventId) {
+      let clubId = eventClubId(eventId);
+      let teamEntry = /databases/$(database)/documents/events/$(eventId)/team/$(myEmail());
+      return signedIn() && (
+        isManagerOf(clubId)
+        || isOfficerOf(clubId)
+        || (exists(teamEntry) && get(teamEntry).data.get('canReview', false) == true)
+      );
+    }
+
+    // ================= Attendance checks (Part 1 cheating rows) =================
+    // An attendance record is stored only if everything in it is true. The scanner checks the
+    // same things on the phone; these rules stop a changed app or a hand-made request.
+    // Times come from the event's startTime, like the scanner: check-in is T-10 min to T+30 min,
+    // in 120 slots of 20 seconds, and a code is still accepted in the first 5 seconds of the next slot.
+    function validAttendance(eventId, uid) {
+      let d = request.resource.data;
+      let event = get(/databases/$(database)/documents/events/$(eventId)).data;
+      let opens = event.startTime - duration.value(10, 'm');
+      let closes = event.startTime + duration.value(30, 'm');
+      let bookingPath = /databases/$(database)/documents/events/$(eventId)/bookings/$(uid);
+      return d.keys().hasOnly(['userId', 'studentName', 'maskedId', 'method', 'slot', 'code',
+            'scannedAt', 'uploadedAt', 'scannedBy', 'points', 'eventEnd', 'status',
+            'reason', 'idCheckMethod'])
+        // Who and when
+        && d.userId == uid
+        && d.scannedBy == myUid()
+        && d.uploadedAt == request.time
+        && d.scannedAt is timestamp
+        && d.scannedAt >= opens && d.scannedAt < closes
+        && d.scannedAt <= request.time + duration.value(1, 'm')
+        // Copied from the event: nobody can give themselves extra points
+        && d.points == event.get('points', event.get('requestedPoints', 0))
+        && d.eventEnd == event.endTime
+        // Only a student with a confirmed booking can be checked in
+        && exists(bookingPath)
+        && get(bookingPath).data.status == 'confirmed'
+        && (d.method == 'qr'
+            ? validQrScan(d, opens, get(bookingPath).data)
+            : (d.method == 'manual' && validManualEntry(d)));
+    }
+
+    // QR scan: the code belongs to its slot, the slot was live when scanned, and SHA-256(code)
+    // equals the booking's slotHashes[slot]. Uploaded within 24 h of check-in closing it is
+    // verified at once; later than that it must wait for a reviewer.
+    function validQrScan(d, opens, booking) {
+      return d.slot is int && d.slot >= 0 && d.slot < 120
+        && d.scannedAt >= opens + duration.value(d.slot * 20, 's')
+        && d.scannedAt < opens + duration.value(d.slot * 20 + 25, 's')
+        && d.code is string && d.code.size() == 64
+        && hashing.sha256(d.code).toHexString().lower() == booking.slotHashes[d.slot]
+        && d.get('reason', null) == null
+        && d.get('idCheckMethod', null) == null
+        && d.status == (request.time <= opens + duration.value(40, 'm') + duration.value(24, 'h')
+                        ? 'verified' : 'needs_review');
+    }
+
+    // Manual entry (no pass, C9): always waits for a reviewer, with a reason and how the ID was checked.
+    function validManualEntry(d) {
+      return d.status == 'needs_review'
+        && d.reason is string && d.reason.size() > 0
+        && d.idCheckMethod is string && d.idCheckMethod.size() > 0
+        && d.get('slot', null) == null
+        && d.get('code', null) == null;
+    }
+
+    // ================= Proposal checks (used when an event manager saves a proposal) =================
 
     // Every field an event may have (see the Firestore schema doc). Proposal holds the later proposal sections.
-        function onlyEventFields(d) {
-          return d.keys().hasOnly(['clubId', 'clubName', 'createdBy', 'title',
-            'eventType', 'eventScale', 'capacity', 'pricePerStudent',
-            'startTime', 'endTime', 'bookingCutoff', 'checkinOpens', 'checkinCloses',
-            'venue', 'backupVenues', 'hasSafas', 'safasReason', 'objectives', 'description',
-            'requestedPoints', 'proposal', 'bookedCount', 'points', 'status',
-            'reviewNote', 'decidedBy', 'decidedAt', 'createdAt', 'submittedAt']);
-        }
+    function onlyEventFields(d) {
+      return d.keys().hasOnly(['clubId', 'clubName', 'createdBy', 'title',
+        'eventType', 'eventScale', 'capacity', 'pricePerStudent',
+        'startTime', 'endTime', 'bookingCutoff', 'checkinOpens', 'checkinCloses',
+        'venue', 'backupVenues', 'hasSafas', 'safasReason', 'objectives', 'description',
+        'requestedPoints', 'proposal', 'bookedCount', 'points', 'status',
+        'reviewNote', 'decidedBy', 'decidedAt', 'createdAt', 'submittedAt']);
+    }
 
-        // A proposal ready for Admin: Proposal 1.0, 1.1, 2.0 and 2.1 complete and sensible.
-            // The app checks word limits; the rules add a character cap as a safety net.
-            function completeProposal(d) {
-              return d.title is string && d.title.size() > 0 && d.title.size() <= 100
-                && d.eventType in ['on_campus', 'off_campus']
-                && d.eventScale in ['minor', 'major', 'high_risk', 'collaboration', 'csr']
-                && d.capacity is int && d.capacity >= 1
-                && d.pricePerStudent is number && d.pricePerStudent >= 0
-                && d.startTime is timestamp && d.startTime > request.time
-                && d.endTime is timestamp && d.endTime > d.startTime
-                && d.bookingCutoff == d.startTime - duration.value(15, 'm')
-                && d.checkinOpens == d.startTime - duration.value(10, 'm')
-                && d.checkinCloses == d.startTime + duration.value(30, 'm')
-                && d.venue is string && d.venue.size() > 0
-                && d.backupVenues is list && d.backupVenues.size() == 2
-                && d.hasSafas is bool
-                && (d.hasSafas || (d.safasReason is string && d.safasReason.size() > 0))
-                && d.objectives is string && d.objectives.size() > 0 && d.objectives.size() <= 300
-                && d.description is string && d.description.size() > 0 && d.description.size() <= 1500
-                && d.requestedPoints is int && d.requestedPoints >= 0
-                && d.clubName == get(/databases/$(database)/documents/clubs/$(d.clubId)).data.name
-                && d.submittedAt == request.time;
-            }
-
+    // A proposal ready for Admin: Proposal 1.0, 1.1, 2.0 and 2.1 complete and sensible.
+    // The app checks word limits; the rules add a character cap as a safety net.
+    function completeProposal(d) {
+      return d.title is string && d.title.size() > 0 && d.title.size() <= 100
+        && d.eventType in ['on_campus', 'off_campus']
+        && d.eventScale in ['minor', 'major', 'high_risk', 'collaboration', 'csr']
+        && d.capacity is int && d.capacity >= 1
+        && d.pricePerStudent is number && d.pricePerStudent >= 0
+        && d.startTime is timestamp && d.startTime > request.time
+        && d.endTime is timestamp && d.endTime > d.startTime
+        && d.bookingCutoff == d.startTime - duration.value(15, 'm')
+        && d.checkinOpens == d.startTime - duration.value(10, 'm')
+        && d.checkinCloses == d.startTime + duration.value(30, 'm')
+        && d.venue is string && d.venue.size() > 0
+        && d.backupVenues is list && d.backupVenues.size() == 2
+        && d.hasSafas is bool
+        && (d.hasSafas || (d.safasReason is string && d.safasReason.size() > 0))
+        && d.objectives is string && d.objectives.size() > 0 && d.objectives.size() <= 300
+        && d.description is string && d.description.size() > 0 && d.description.size() <= 1500
+        && d.requestedPoints is int && d.requestedPoints >= 0
+        && d.clubName == get(/databases/$(database)/documents/clubs/$(d.clubId)).data.name
+        && d.submittedAt == request.time;
+    }
 
     // What a manager may save: a draft (may be incomplete) or a full submission.
     function validManagerSave(d) {
@@ -81,7 +171,7 @@ service cloud.firestore {
       allow list, write: if false;
     }
 
-    // ================= directory =================
+    // ================= directory (student list for finding team members) =================
     // Managers look up ONE student by exact email; nobody can list them all.
     match /directory/{email} {
       allow get: if isManager();
@@ -96,10 +186,13 @@ service cloud.firestore {
 
     // ================= events (R1) =================
     match /events/{eventId} {
-      // Students see approved or cancelled events; managers also see their club's others.
-      allow read: if signedIn()
-        && (resource.data.status in ['approved', 'cancelled']
-            || isManagerOf(resource.data.clubId));
+       // Students see approved or cancelled events (so they can find and book them).
+            // The club's event manager, president and VP also see its drafts, pending and
+            // rejected proposals. The president and VP can only view them, never edit.
+            allow read: if signedIn()
+              && (resource.data.status in ['approved', 'cancelled']
+                  || isManagerOf(resource.data.clubId)
+                  || isOfficerOf(resource.data.clubId));
 
       // C1: a manager creates a draft or submits straight away.
       allow create: if signedIn()
@@ -135,39 +228,61 @@ service cloud.firestore {
         && resource.data.status == 'draft'
         && isManagerOf(resource.data.clubId);
 
-            // ---- Subcollections. Full checks (cut-off, capacity, hash, window) ----
+      // ---- Subcollections ----
 
-            // Bookings (Area B): a student may create or change only their OWN booking (doc ID = their uid).
-            // Reading: a student reads their own booking; only members of this event's team
-            // can read the whole list (Area D's Prepare scanner). Part 1: scanning only for the event's committee.
-            match /bookings/{uid} {
-              allow read: if signedIn() && (
-                myUid() == uid
-                || exists(/databases/$(database)/documents/events/$(eventId)/team/$(request.auth.token.email))
-              );
-              allow write: if signedIn() && myUid() == uid
-                && request.resource.data.userId == uid;
-            }
+      // Bookings (Area B): a student may create or change only their OWN booking (doc ID = their uid).
+      // Reading: a student reads their own booking; the event manager, president/VP and
+      // invited team members read the whole list (Area D's Prepare scanner).
+      match /bookings/{uid} {
+        allow read: if signedIn() && (myUid() == uid || canScanEvent(eventId));
+        allow write: if signedIn() && myUid() == uid
+          && request.resource.data.userId == uid;
+      }
 
-            // Team (C3): only the manager of this event's club may add or remove members.
-            match /team/{email} {
-              allow read: if signedIn();
-              allow write: if isManagerOf(get(/databases/$(database)/documents/events/$(eventId)).data.clubId);
-            }
+      // Team (C3): only people who can scan this event may see the team.
+      // Only the event manager may add, change or remove members (not the president/VP).
+      // The document ID is the member's lowercase email; every member can scan.
+      match /team/{email} {
+        allow read: if canScanEvent(eventId);
+        allow create, update: if isManagerOf(eventClubId(eventId))
+          && email == email.lower()
+          && request.resource.data.keys().hasOnly(['email', 'name', 'maskedId', 'canScan', 'canReview', 'addedBy', 'addedAt'])
+          && request.resource.data.email == email
+          && request.resource.data.canScan == true
+          && request.resource.data.canReview is bool;
+        allow delete: if isManagerOf(eventClubId(eventId));
+      }
 
-            // Attendance (Area D): only a member of this event's team may create a record.
-            // Students can never write their own attendance (Part 1: no checking in from home).
-            // Records cannot be changed or deleted from the app.
-            match /attendance/{uid} {
-              allow read: if signedIn();
-              allow create: if signedIn()
-                && exists(/databases/$(database)/documents/events/$(eventId)/team/$(request.auth.token.email));
-            }
+      // Attendance (Area D): when a pass is scanned at the door, the app saves one record per
+      // student as proof they attended (this gives SCPD points). Only the event manager,
+      // president/VP or an invited team member can save it. Students can never save their own record
+      // (Part 1: no checking in from home). Records cannot be changed or deleted from the app.
+      match /attendance/{uid} {
 
-            // TEMPORARY until the nice-to-haves are built: waitlist and revisions.
-            match /{subcollection}/{docId} {
-              allow read, write: if signedIn() && subcollection in ['waitlist', 'revisions'];
-            }
+          // Read: the student themselves, or someone who can review this event.
+          allow read: if signedIn() && (myUid() == uid || canReviewEvent(eventId));
+
+          // Create: a scanner on this event, and only a record that passes every check above.
+          allow create: if signedIn() && canScanEvent(eventId) && validAttendance(eventId, uid);
+
+          // C10: a reviewer confirms or rejects a record waiting for review.
+          // They may change only these four fields, and a rejection needs a reason.
+          allow update: if canReviewEvent(eventId)
+            && resource.data.status == 'needs_review'
+            && changedKeys().hasOnly(['status', 'rejectReason', 'reviewedBy', 'reviewedAt'])
+            && request.resource.data.status in ['verified', 'rejected']
+            && request.resource.data.reviewedBy == myUid()
+            && request.resource.data.reviewedAt == request.time
+            && (request.resource.data.status == 'verified'
+                ? !('rejectReason' in request.resource.data)
+                : (request.resource.data.rejectReason is string
+                   && request.resource.data.rejectReason.size() > 0));
+      }
+
+      // TEMPORARY until the nice-to-haves are built: waitlist and revisions.
+      match /{subcollection}/{docId} {
+        allow read, write: if signedIn() && subcollection in ['waitlist', 'revisions'];
+      }
     }
 
     // My bookings and My SCPD points: each student reads only their own.
@@ -176,6 +291,10 @@ service cloud.firestore {
     }
     match /{path=**}/attendance/{recordId} {
       allow read: if signedIn() && resource.data.userId == myUid();
+    }
+    // Home asks "am I on any event team?": each user may read only their OWN team entries.
+    match /{path=**}/team/{memberEmail} {
+       allow read: if signedIn() && resource.data.email == myEmail();
     }
 
     // ================= pointReversals (A3) =================

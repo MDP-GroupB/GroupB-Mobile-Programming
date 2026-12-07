@@ -158,6 +158,7 @@ The record ID is the student's `uid` (the same as the booking ID), and records c
 | Field | Type | Written by | Notes |
 | --- | --- | --- | --- |
 | userId | string (uid) | Scanner | Equals the document ID |
+| studentName, maskedId | string | Scanner | Copied from the booking, for the reviewer's list |
 | method | string | Scanner | `qr` or `manual` |
 | slot | int | Scanner | 0 to 119. qr only |
 | code | string | Scanner | The scanned code. Rules check SHA-256(code) == the booking's `slotHashes[slot]`. qr only |
@@ -167,7 +168,8 @@ The record ID is the student's `uid` (the same as the booking ID), and records c
 | points | int | Scanner | Copied from the event, checked by rules |
 | eventEnd | timestamp | Scanner | Copied from the event, used by the points total |
 | status | string | Scanner / reviewer | See below |
-| reason | string | Scanner / reviewer | Manual: why there was no pass. Rejected: why |
+| reason | string | Scanner | Manual only: why there was no pass |
+| rejectReason | string | Reviewer | Required when rejected: why. Kept separate so the original reason is never overwritten |
 | idCheckMethod | string | Scanner | Manual only, e.g. "student card checked" (C9) |
 | reviewedBy, reviewedAt | string, timestamp | Reviewer | Set on confirm or reject (C10) |
 
@@ -180,7 +182,8 @@ The record ID is the student's `uid` (the same as the booking ID), and records c
 | rejected | Set by a reviewer or Admin, with a reason |
 | escalated | Nice-to-have: sent to Admin by a reviewer (C11) |
 
-A scan that breaks a rule (wrong hash, outside the window, no permission) is refused by Firestore and never stored. The scanner shows the reason from its own local check. Only reviewers (see team) can change `status`, `reason` and `reviewedBy`/`reviewedAt`.
+A scan that breaks a rule (wrong hash, outside the window, no permission) is refused by Firestore and never stored. The scanner shows the reason from its own local check. 
+Only reviewers (see team) can change a `needs_review` record, and only `status` (to `verified` or `rejected`), `rejectReason`, `reviewedBy` and `reviewedAt` (server time).
 
 The student's Pending state (S10) is shown by the app while a record is still in the scanner's upload queue, so it is never stored.
 
