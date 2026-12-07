@@ -6,6 +6,7 @@ import com.groupb.scpd.domain.proposal.ProposalDraft
 import com.groupb.scpd.domain.proposal.ProposalSummary
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import java.io.IOException
 
 /** In-memory ProposalRepository for tests: no Firebase, no internet. */
@@ -39,7 +40,8 @@ class FakeProposalRepository : ProposalRepository {
 
     override suspend fun load(id: String): ProposalDraft? = saved[id]
 
-    override fun clubProposals(clubId: String): Flow<List<ProposalSummary>> = clubList
+    override fun clubProposals(clubId: String): Flow<List<ProposalSummary>> =
+        if (offline) flow { throw IOException("No connection") } else clubList
     
     override fun deleteDraft(id: String) {
         deleted += id

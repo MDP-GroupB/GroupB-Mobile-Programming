@@ -18,6 +18,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -76,6 +77,7 @@ fun ProposalFormScreen(
         modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        TextButton(onClick = onDone) { Text("← Manage events") }   // leave the form; answers are already autosaved
         Text("Event proposal", style = MaterialTheme.typography.headlineSmall)
         Text("Section ${index + 1} of ${sections.size}: ${state.section.title}", style = MaterialTheme.typography.titleMedium)
 
