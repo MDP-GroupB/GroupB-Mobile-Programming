@@ -1,5 +1,6 @@
 package com.groupb.scpd.ui.proposal
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -82,7 +83,7 @@ fun ProposalFormScreen(
         Text("Section ${index + 1} of ${sections.size}: ${state.section.title}", style = MaterialTheme.typography.titleMedium)
 
         // Tap a number to jump to that page. A red "!" marks a page that still has something to fix.
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             sections.forEach { section ->
                 val needsFixing = section in state.sectionsWithProblems
                 FilterChip(
@@ -116,6 +117,8 @@ fun ProposalFormScreen(
                     FormSection.SUMMARY -> SummarySection(state.draft, state.problems, onEdit)
                     FormSection.SAFAS -> SafasSection(state.draft, state.problems, onEdit)
                     FormSection.OBJECTIVES -> ObjectivesSection(state.draft, state.problems, onEdit)
+                    FormSection.COMMITTEE -> CommitteeSection(state.draft, state.problems, onEdit)
+                    FormSection.TIMELINE -> TimelineSection(state.draft, state.problems, onEdit)
                 }
             }
         }

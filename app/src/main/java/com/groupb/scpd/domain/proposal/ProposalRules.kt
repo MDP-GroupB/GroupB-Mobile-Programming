@@ -60,6 +60,8 @@ enum class FormSection(val title: String) {
     SUMMARY("Summary of event proposal"),
     SAFAS("Event SAFAS"),
     OBJECTIVES("Objectives and Description"),
+    COMMITTEE("Event team committee"),   // EPF 3.0
+    TIMELINE("Project timeline"),        // EPF 3.1
 }
 
 /** Each thing that can stop a submission: the page it is on, and the message the manager sees (C1). */
@@ -83,6 +85,10 @@ enum class ProposalProblem(val section: FormSection, val message: String) {
     OBJECTIVES_TOO_LONG(FormSection.OBJECTIVES, "Objectives must be under ${ProposalRules.OBJECTIVES_WORD_LIMIT} words."),
     MISSING_DESCRIPTION(FormSection.OBJECTIVES, "Enter the description."),
     DESCRIPTION_TOO_LONG(FormSection.OBJECTIVES, "Description must be under ${ProposalRules.DESCRIPTION_WORD_LIMIT} words."),
+    MISSING_COMMITTEE(FormSection.COMMITTEE, "Add at least one committee member."),
+    INCOMPLETE_COMMITTEE(FormSection.COMMITTEE, "Fill in the role, name, contact number and student ID of every committee member."),
+    MISSING_TIMELINE(FormSection.TIMELINE, "Add at least one milestone to the timeline."),
+    INCOMPLETE_TIMELINE(FormSection.TIMELINE, "Fill in the deadline and task of every milestone."),
 }
 
 object ProposalRules {
@@ -137,6 +143,21 @@ object ProposalRules {
         when {
             d.description.isBlank() -> add(ProposalProblem.MISSING_DESCRIPTION)
             wordCount(d.description) >= DESCRIPTION_WORD_LIMIT -> add(ProposalProblem.DESCRIPTION_TOO_LONG)
+        }
+
+        // EPF 3.0: at least one member, every box filled in.
+        val committee = d.details.committee
+        when {
+            committee.isEmpty() -> add(ProposalProblem.MISSING_COMMITTEE)
+            committee.any { it.role.isBlank() || it.name.isBlank() || it.contactNo.isBlank() || it.studentId.isBlank() } ->
+                add(ProposalProblem.INCOMPLETE_COMMITTEE)
+        }
+
+        // EPF 3.1: at least one milestone with a deadline and a task. Dept may be empty, as on the paper form.
+        val timeline = d.details.timeline
+        when {
+            timeline.isEmpty() -> add(ProposalProblem.MISSING_TIMELINE)
+            timeline.any { it.deadline.isBlank() || it.task.isBlank() } -> add(ProposalProblem.INCOMPLETE_TIMELINE)
         }
     }
 

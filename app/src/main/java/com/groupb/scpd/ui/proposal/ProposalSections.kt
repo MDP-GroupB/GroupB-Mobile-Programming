@@ -3,12 +3,15 @@ package com.groupb.scpd.ui.proposal
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.text.input.KeyboardType
+import com.groupb.scpd.domain.proposal.CommitteeRow
 import com.groupb.scpd.domain.proposal.EventScale
 import com.groupb.scpd.domain.proposal.EventType
 import com.groupb.scpd.domain.proposal.ProposalDraft
 import com.groupb.scpd.domain.proposal.ProposalProblem
 import com.groupb.scpd.domain.proposal.ProposalProblem.*
 import com.groupb.scpd.domain.proposal.ProposalRules
+import com.groupb.scpd.domain.proposal.TimelineRow
 
 /** How a page asks for a change: "take the form and give back a changed copy". */
 typealias Edit = ((ProposalDraft) -> ProposalDraft) -> Unit
@@ -107,3 +110,52 @@ fun ObjectivesSection(draft: ProposalDraft, problems: List<ProposalProblem>, onE
         error = problems.messageFor(MISSING_DESCRIPTION, DESCRIPTION_TOO_LONG),
     )
 }
+
+/** EPF 3.0: the event team committee. Saved in the private document, never shown to students. */
+@Composable
+fun CommitteeSection(draft: ProposalDraft, problems: List<ProposalProblem>, onEdit: Edit) {
+    Text(
+        "List the organising committee. Contact numbers and student IDs are only seen by your club's " +
+                "event manager, president, vice-president and the s-CPD office.",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    EditableTable(
+        rowName = "Committee member",
+        rows = draft.details.committee,
+        columns = committeeColumns,
+        newRow = { CommitteeRow() },
+        addLabel = "+ Add committee member",
+        error = problems.messageFor(MISSING_COMMITTEE, INCOMPLETE_COMMITTEE),
+    ) { rows -> onEdit { it.copy(details = it.details.copy(committee = rows)) } }
+}
+
+private val committeeColumns: List<TableColumn<CommitteeRow>> = listOf(
+    TableColumn("Title / role", { it.role }, { r, v -> r.copy(role = v) }, placeholder = "e.g. Organising Chairperson"),
+    TableColumn("Name", { it.name }, { r, v -> r.copy(name = v) }, placeholder = "Full name as on student card"),
+    TableColumn("Contact no.", { it.contactNo }, { r, v -> r.copy(contactNo = v) }, KeyboardType.Phone, placeholder = "e.g. 0123456789"),
+    TableColumn("Student ID", { it.studentId }, { r, v -> r.copy(studentId = v) }, KeyboardType.Number, placeholder = "e.g. 20123455"),
+)
+
+/** EPF 3.1: the project timeline: key milestones, deadlines and who is responsible. */
+@Composable
+fun TimelineSection(draft: ProposalDraft, problems: List<ProposalProblem>, onEdit: Edit) {
+    Text(
+        "Add the key milestones and deadlines from planning to the event day. " +
+                "A deadline can be one date (22 Oct 2026) or a range (27 May – 1 Jun 2026).",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    EditableTable(
+        rowName = "Milestone",
+        rows = draft.details.timeline,
+        columns = timelineColumns,
+        newRow = { TimelineRow() },
+        addLabel = "+ Add milestone",
+        error = problems.messageFor(MISSING_TIMELINE, INCOMPLETE_TIMELINE),
+    ) { rows -> onEdit { it.copy(details = it.details.copy(timeline = rows)) } }
+}
+
+private val timelineColumns: List<TableColumn<TimelineRow>> = listOf(
+    TableColumn("Projected deadline", { it.deadline }, { r, v -> r.copy(deadline = v) }, placeholder = "e.g. 22 October 2026"),
+    TableColumn("Task", { it.task }, { r, v -> r.copy(task = v) }, placeholder = "e.g. EPF submission"),
+    TableColumn("Dept", { it.dept }, { r, v -> r.copy(dept = v) }, required = false, placeholder = "e.g. SA Office or Organising Chairperson"),
+)
