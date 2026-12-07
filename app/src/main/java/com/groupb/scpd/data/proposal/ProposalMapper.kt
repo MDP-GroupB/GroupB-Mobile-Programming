@@ -1,12 +1,17 @@
 package com.groupb.scpd.data.proposal
 
+import com.groupb.scpd.domain.proposal.BudgetRow
+import com.groupb.scpd.domain.proposal.CommitteeRow
+import com.groupb.scpd.domain.proposal.EpfDetails
 import com.groupb.scpd.domain.proposal.EventScale
 import com.groupb.scpd.domain.proposal.EventType
+import com.groupb.scpd.domain.proposal.ItineraryRow
 import com.groupb.scpd.domain.proposal.ProposalDraft
 import com.groupb.scpd.domain.proposal.ProposalList
 import com.groupb.scpd.domain.proposal.ProposalRules
 import com.groupb.scpd.domain.proposal.ProposalStatus
 import com.groupb.scpd.domain.proposal.ProposalSummary
+import com.groupb.scpd.domain.proposal.TimelineRow
 import java.util.Date
 
 /**
@@ -80,4 +85,54 @@ object ProposalMapper {
         points = (data["points"] as? Number)?.toInt(),
         requestedPoints = (data["requestedPoints"] as? Number)?.toInt(),
     )
+
+    /** The EPF sections kept in the private document events/{id}/private/epf. */
+    fun detailsFields(d: EpfDetails): Map<String, Any?> = mapOf(
+        "committee" to d.committee.map {
+            mapOf("role" to it.role.trim(), "name" to it.name.trim(), "contactNo" to it.contactNo.trim(), "studentId" to it.studentId.trim())
+        },
+        "timeline" to d.timeline.map {
+            mapOf("deadline" to it.deadline.trim(), "task" to it.task.trim(), "dept" to it.dept.trim())
+        },
+        "itinerary" to d.itinerary.map {
+            mapOf(
+                "dateTime" to it.dateTime.trim(), "activity" to it.activity.trim(), "details" to it.details.trim(),
+                "venue" to it.venue.trim(), "pic" to it.pic.trim(),
+            )
+        },
+        "income" to d.income.map { mapOf("description" to it.description.trim(), "amount" to it.amount.trim()) },
+        "expenses" to d.expenses.map { mapOf("description" to it.description.trim(), "amount" to it.amount.trim()) },
+    )
+
+    /** Turns the private document back into the form. A missing document means nothing filled in yet. */
+    fun toDetails(data: Map<String, Any?>?): EpfDetails {
+        if (data == null) return EpfDetails()
+        return EpfDetails(
+            committee = rows(data["committee"]).map {
+                CommitteeRow(it.text("role"), it.text("name"), it.text("contactNo"), it.text("studentId"))
+            },
+            timeline = rows(data["timeline"]).map {
+                TimelineRow(it.text("deadline"), it.text("task"), it.text("dept"))
+            },
+            itinerary = rows(data["itinerary"]).map {
+                ItineraryRow(
+                    it.text("dateTime"),
+                    it.text("activity"),
+                    it.text("details"),
+                    it.text("venue"),
+                    it.text("pic")
+                )
+            },
+            income = rows(data["income"]).map {
+                BudgetRow(
+                    it.text("description"),
+                    it.text("amount")
+                )
+            },
+            expenses = rows(data["expenses"]).map { BudgetRow(it.text("description"), it.text("amount")) },
+        )
+    }
+
+    private fun rows(value: Any?): List<Map<*, *>> = (value as? List<*>).orEmpty().filterIsInstance<Map<*, *>>()
+    private fun Map<*, *>.text(key: String): String = this[key] as? String ?: ""
 }

@@ -34,15 +34,18 @@ service cloud.firestore {
     function myEmail() {
       return request.auth.token.email.lower();
     }
+
     // The club that runs this event.
     function eventClubId(eventId) {
       return get(/databases/$(database)/documents/events/$(eventId)).data.clubId;
     }
+
     // The club's president or vice-president (lowercase emails in clubs/{clubId}.officerEmails).
     function isOfficerOf(clubId) {
       return signedIn()
         && myEmail() in get(/databases/$(database)/documents/clubs/$(clubId)).data.get('officerEmails', []);
     }
+
     // Event manager, president/VP, or an invited team member.
     function canScanEvent(eventId) {
       let clubId = eventClubId(eventId);
@@ -64,11 +67,65 @@ service cloud.firestore {
       );
     }
 
+        // ================= Booking checks (S3 to S6) =================
+        // A booking and the event's bookedCount always change together, in one transaction:
+        // book = booking confirmed + count +1; cancel = booking cancelled + count -1.
+        // Both only before the T-15 cut-off, worked out from startTime like the scanner does.
+        function eventPath(eventId) {
+          return /databases/$(database)/documents/events/$(eventId);
+        }
+
+        function myBookingPath(eventId) {
+          return /databases/$(database)/documents/events/$(eventId)/bookings/$(request.auth.uid);
+        }
+
+        function beforeCutoff(event) {
+          return request.time < event.startTime - duration.value(15, 'm');
+        }
+
+        // In this same write, the approved event's count goes up by exactly one, never above capacity.
+        function countGoesUp(eventId) {
+          let before = get(eventPath(eventId)).data;
+          let after = getAfter(eventPath(eventId)).data;
+          return before.status == 'approved'
+            && beforeCutoff(before)
+            && after.bookedCount == before.bookedCount + 1
+            && after.bookedCount <= before.capacity;
+        }
+
+        // In this same write, the count goes down by exactly one.
+        function countGoesDown(eventId) {
+          let before = get(eventPath(eventId)).data;
+          let after = getAfter(eventPath(eventId)).data;
+          return beforeCutoff(before)
+            && after.bookedCount == before.bookedCount - 1;
+        }
+
+        // A new booking (or booking again after cancelling), exactly as the booking screen saves it.
+        // Name and masked ID come from the student's own profile, so nobody can book under another name.
+        function validNewBooking(eventId, uid) {
+          let d = request.resource.data;
+          let event = get(eventPath(eventId)).data;
+          return d.keys().hasOnly(['userId', 'studentName', 'maskedId', 'eventTitle', 'eventStart', 'eventEnd',
+                'status', 'bookedAt', 'cancelledAt', 'slotHashes'])
+            && d.userId == uid
+            && d.studentName == me().get('name', '')
+            && d.maskedId == me().get('maskedId', '')
+            && d.eventTitle == event.title
+            && d.eventStart == event.startTime
+            && d.eventEnd == event.endTime
+            && d.status == 'confirmed'
+            && d.bookedAt == request.time
+            && d.get('cancelledAt', null) == null
+            && d.slotHashes is list && d.slotHashes.size() == 120;
+        }
+
     // ================= Attendance checks (Part 1 cheating rows) =================
     // An attendance record is stored only if everything in it is true. The scanner checks the
     // same things on the phone; these rules stop a changed app or a hand-made request.
     // Times come from the event's startTime, like the scanner: check-in is T-10 min to T+30 min,
     // in 120 slots of 20 seconds, and a code is still accepted in the first 5 seconds of the next slot.
+
     function validAttendance(eventId, uid) {
       let d = request.resource.data;
       let event = get(/databases/$(database)/documents/events/$(eventId)).data;
@@ -99,6 +156,7 @@ service cloud.firestore {
     // QR scan: the code belongs to its slot, the slot was live when scanned, and SHA-256(code)
     // equals the booking's slotHashes[slot]. Uploaded within 24 h of check-in closing it is
     // verified at once; later than that it must wait for a reviewer.
+
     function validQrScan(d, opens, booking) {
       return d.slot is int && d.slot >= 0 && d.slot < 120
         && d.scannedAt >= opens + duration.value(d.slot * 20, 's')
@@ -112,6 +170,7 @@ service cloud.firestore {
     }
 
     // Manual entry (no pass, C9): always waits for a reviewer, with a reason and how the ID was checked.
+
     function validManualEntry(d) {
       return d.status == 'needs_review'
         && d.reason is string && d.reason.size() > 0
@@ -123,6 +182,7 @@ service cloud.firestore {
     // ================= Proposal checks (used when an event manager saves a proposal) =================
 
     // Every field an event may have (see the Firestore schema doc). Proposal holds the later proposal sections.
+
     function onlyEventFields(d) {
       return d.keys().hasOnly(['clubId', 'clubName', 'createdBy', 'title',
         'eventType', 'eventScale', 'capacity', 'pricePerStudent',
@@ -134,6 +194,7 @@ service cloud.firestore {
 
     // A proposal ready for Admin: Proposal 1.0, 1.1, 2.0 and 2.1 complete and sensible.
     // The app checks word limits; the rules add a character cap as a safety net.
+
     function completeProposal(d) {
       return d.title is string && d.title.size() > 0 && d.title.size() <= 100
         && d.eventType in ['on_campus', 'off_campus']
@@ -157,6 +218,7 @@ service cloud.firestore {
     }
 
     // What a manager may save: a draft (may be incomplete) or a full submission.
+
     function validManagerSave(d) {
       return onlyEventFields(d)
         && isManagerOf(d.clubId)
@@ -166,6 +228,7 @@ service cloud.firestore {
 
     // ================= users =================
     // Each user reads only their own record. Only Admin writes (console).
+
     match /users/{uid} {
       allow get: if signedIn() && myUid() == uid;
       allow list, write: if false;
@@ -173,18 +236,21 @@ service cloud.firestore {
 
     // ================= directory (student list for finding team members) =================
     // Managers look up ONE student by exact email; nobody can list them all.
+
     match /directory/{email} {
       allow get: if isManager();
       allow list, write: if false;
     }
 
     // ================= clubs =================
+
     match /clubs/{clubId} {
       allow read: if signedIn();
       allow write: if false;
     }
 
     // ================= events (R1) =================
+
     match /events/{eventId} {
        // Students see approved or cancelled events (so they can find and book them).
             // The club's event manager, president and VP also see its drafts, pending and
@@ -195,6 +261,7 @@ service cloud.firestore {
                   || isOfficerOf(resource.data.clubId));
 
       // C1: a manager creates a draft or submits straight away.
+
       allow create: if signedIn()
         && validManagerSave(request.resource.data)
         && request.resource.data.createdBy == myUid()
@@ -206,24 +273,32 @@ service cloud.firestore {
 
       // C1/C2: edit a draft, or fix and resubmit a rejected proposal.
       // Pending and approved events are locked (R1: no change after approval).
+
       allow update: if signedIn()
         && resource.data.status in ['draft', 'rejected']
         && validManagerSave(request.resource.data)
         && !changedKeys().hasAny(['clubId', 'createdBy', 'createdAt', 'bookedCount',
              'points', 'reviewNote', 'decidedBy', 'decidedAt']);
 
-      // Booking counter (Area B): +1 or -1, before the cut-off, never above capacity.
-      // Step 16 ties this to the booking written in the same transaction.
+      // Booking counter (S3 to S6): +1 only together with this student's new booking, -1 only
+      // together with this student cancelling. Never above capacity, only before the T-15 cut-off.
+
       allow update: if signedIn()
         && resource.data.status == 'approved'
-        && request.time < resource.data.bookingCutoff
+        && beforeCutoff(resource.data)
         && changedKeys().hasOnly(['bookedCount'])
         && request.resource.data.bookedCount >= 0
         && request.resource.data.bookedCount <= resource.data.capacity
-        && (request.resource.data.bookedCount == resource.data.bookedCount + 1
-            || request.resource.data.bookedCount == resource.data.bookedCount - 1);
+        && ((request.resource.data.bookedCount == resource.data.bookedCount + 1
+             && getAfter(myBookingPath(eventId)).data.status == 'confirmed'
+             && (!exists(myBookingPath(eventId)) || get(myBookingPath(eventId)).data.status == 'cancelled'))
+          || (request.resource.data.bookedCount == resource.data.bookedCount - 1
+             && exists(myBookingPath(eventId))
+             && get(myBookingPath(eventId)).data.status == 'confirmed'
+             && getAfter(myBookingPath(eventId)).data.status == 'cancelled'));
 
       // A manager may delete only their own club's drafts.
+
       allow delete: if signedIn()
         && resource.data.status == 'draft'
         && isManagerOf(resource.data.clubId);
@@ -233,15 +308,31 @@ service cloud.firestore {
       // Bookings (Area B): a student may create or change only their OWN booking (doc ID = their uid).
       // Reading: a student reads their own booking; the event manager, president/VP and
       // invited team members read the whole list (Area D's Prepare scanner).
+
       match /bookings/{uid} {
         allow read: if signedIn() && (myUid() == uid || canScanEvent(eventId));
-        allow write: if signedIn() && myUid() == uid
-          && request.resource.data.userId == uid;
+
+        // Book (S3, S4): a first booking, with the count going up in the same transaction.
+        allow create: if signedIn() && myUid() == uid
+          && validNewBooking(eventId, uid) && countGoesUp(eventId);
+        allow update: if signedIn() && myUid() == uid && (
+
+          // Book again after cancelling
+          (resource.data.status == 'cancelled' && validNewBooking(eventId, uid) && countGoesUp(eventId))
+
+          // Cancel (S6): only status and cancelledAt change, and the count goes down with it.
+          || (resource.data.status == 'confirmed'
+              && request.resource.data.status == 'cancelled'
+              && changedKeys().hasOnly(['status', 'cancelledAt'])
+              && request.resource.data.cancelledAt == request.time
+              && countGoesDown(eventId))
+        );
       }
 
       // Team (C3): only people who can scan this event may see the team.
       // Only the event manager may add, change or remove members (not the president/VP).
       // The document ID is the member's lowercase email; every member can scan.
+
       match /team/{email} {
         allow read: if canScanEvent(eventId);
         allow create, update: if isManagerOf(eventClubId(eventId))
@@ -253,10 +344,29 @@ service cloud.firestore {
         allow delete: if isManagerOf(eventClubId(eventId));
       }
 
+      // Private EPF sections (committee contacts, student IDs, budget, ...): students can never read them.
+      // Read: the club's event manager, president and VP (Admin uses the console).
+      // Write: only the event manager, only while the proposal is a draft or rejected, and always
+      // in the same batch as the event itself (saved as draft, or submitted as pending).
+
+      match /private/{docId} {
+        allow read: if isManagerOf(eventClubId(eventId)) || isOfficerOf(eventClubId(eventId));
+        allow create, update: if docId == 'epf'
+          && isManagerOf(getAfter(/databases/$(database)/documents/events/$(eventId)).data.clubId)
+          && getAfter(/databases/$(database)/documents/events/$(eventId)).data.status in ['draft', 'pending']
+          && (!exists(/databases/$(database)/documents/events/$(eventId))
+              || get(/databases/$(database)/documents/events/$(eventId)).data.status in ['draft', 'rejected'])
+          && request.resource.data.keys().hasOnly(['committee', 'timeline', 'itinerary', 'income', 'expenses',
+               'floorPlanLink', 'mapLink', 'checklist', 'vendors', 'hirarc', 'contingency', 'pillars', 'signatures']);
+        allow delete: if isManagerOf(eventClubId(eventId))
+          && get(/databases/$(database)/documents/events/$(eventId)).data.status == 'draft';
+      }
+
       // Attendance (Area D): when a pass is scanned at the door, the app saves one record per
       // student as proof they attended (this gives SCPD points). Only the event manager,
       // president/VP or an invited team member can save it. Students can never save their own record
       // (Part 1: no checking in from home). Records cannot be changed or deleted from the app.
+
       match /attendance/{uid} {
 
           // Read: the student themselves, or someone who can review this event.
@@ -292,12 +402,21 @@ service cloud.firestore {
     match /{path=**}/bookings/{bookingId} {
       allow read: if signedIn() && resource.data.userId == myUid();
     }
+
     match /{path=**}/attendance/{recordId} {
       allow read: if signedIn() && resource.data.userId == myUid();
     }
+
     // Home asks "am I on any event team?": each user may read only their OWN team entries.
     match /{path=**}/team/{memberEmail} {
        allow read: if signedIn() && resource.data.email == myEmail();
+    }
+
+    // ================= bookingSchedules (Area B: clash check) =================
+    // Each student's own list of booked times, used by the app's clash check (S5).
+    match /bookingSchedules/{uid} {
+      allow read: if signedIn() && myUid() == uid;
+      allow create, update: if signedIn() && myUid() == uid && request.resource.data.userId == uid;
     }
 
     // ================= pointReversals (A3) =================

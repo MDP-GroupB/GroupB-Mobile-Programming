@@ -114,10 +114,11 @@ No `ended` status is stored. Points are credited only after an event ends, and n
 
 ## events/{eventId}/team
 
-A student can scan for an event only if `events/{eventId}/team/{email}` exists, and can review only if that document has `canReview: true` (C3, C10). The manager adds a member by typing their email. The app looks it up in `directory`, shows the name and masked ID to confirm, then saves the team document with the email as its ID. The rules check that ID against `request.auth.token.email`, the email of the signed-in user.
+The event manager, the club's president and vice-president can scan automatically. Anyone else can scan an event only if `events/{eventId}/team/{email}` exists, and can review only if it has `canReview: true` (C3, C10). The manager adds a member by typing their email: the app looks it up in directory, shows the name and masked ID to confirm, then saves the team document with the lowercase email as its ID. The rules check that ID against request.auth.token.email, the email of the signed-in user.
 
 | Field | Type | Written by | Notes |
 | --- | --- | --- | --- |
+| email | string | Manager | Same as the document ID, so Home can find "my teams" across events |
 | name, maskedId | string | Manager | Copied from `directory` when the member is added |
 | canScan | bool | Manager | Always true for a team member |
 | canReview | bool | Manager | Separate review permission |
@@ -125,6 +126,18 @@ A student can scan for an event only if `events/{eventId}/team/{email}` exists, 
 | addedAt | timestamp | Manager | |
 
 Only the manager of the event's club can add or remove members. Three groups can review an event's attendance: the club's event manager, the president and vice-president listed in the club's `officerEmails`, and team members with `canReview: true`. Removing someone takes away their scan permission at once, and the rules re-check it on every upload.
+
+# events/{eventId}/private/epf
+
+The Event Proposal Form sections after 2.1. They hold personal data (committee contact numbers and full student IDs), so they are kept apart from the event document, which every student can read once the event is approved. Written together with the event in one batch.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| committee | array of maps | 3.0: role, name, contactNo, studentId |
+| timeline | array of maps | 3.1: deadline, task, dept |
+| itinerary, income, expenses, floorPlanLink, mapLink, checklist, vendors, hirarc, contingency, pillars, signatures | various | Later EPF sections (steps 39 and 40) |
+
+Read: the club's event manager, president and VP. Write: the event manager only, while the proposal is a draft or rejected.
 
 ## events/{eventId}/bookings
 
@@ -186,6 +199,15 @@ A scan that breaks a rule (wrong hash, outside the window, no permission) is ref
 Only reviewers (see team) can change a `needs_review` record, and only `status` (to `verified` or `rejected`), `rejectReason`, `reviewedBy` and `reviewedAt` (server time).
 
 The student's Pending state (S10) is shown by the app while a record is still in the scanner's upload queue, so it is never stored.
+
+## bookingSchedules/{uid}
+
+Each student's own list of booked event times, kept by the booking screen for the clash check (S5). Only the student reads or writes it.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| userId | string (uid) | Equals the document ID |
+| confirmedEvents | array of maps | eventId, startTimeMillis, endTimeMillis |
 
 ## Points
 

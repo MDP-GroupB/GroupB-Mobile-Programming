@@ -27,6 +27,8 @@ data class SignInUiState(
 
 class SignInViewModel(
     private val repository: AuthRepository,
+    // Clears data the last user downloaded (the scanner roster). Empty by default so tests stay simple.
+    private val clearLocalData: suspend () -> Unit = {},
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(SignInUiState())
@@ -47,9 +49,9 @@ class SignInViewModel(
             try {
                 val profile = repository.signIn(current.email, current.password)
                 _state.update { it.copy(loading = false, profile = profile) }
-            }catch (e: CancellationException) {
+            } catch (e: CancellationException) {
                 throw e
-            }catch (e: IOException) {
+            } catch (e: IOException) {
                 _state.update { it.copy(loading = false, error = MSG_OFFLINE) }
             } catch (e: Exception) {
                 _state.update { it.copy(loading = false, error = MSG_WRONG_DETAILS) }
@@ -57,20 +59,30 @@ class SignInViewModel(
         }
     }
 
+    /** Clears the last user's downloaded roster first, then signs out (SQA fix). */
     fun signOut() {
-        repository.signOut()
-        _state.value = SignInUiState()
+        viewModelScope.launch {
+            try {
+                clearLocalData()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Clearing failed (e.g. disk error): still sign out, never leave the user stuck.
+            }
+            repository.signOut()
+            _state.value = SignInUiState()
+        }
     }
 
     companion object {
         // The exact wording from Part 1 story S1.
         const val MSG_WRONG_DETAILS = "Check your university username and password."
         const val MSG_OFFLINE = "No internet connection. Connect and try again."
-        // Builds the ViewModel with the repository from the AppContainer.
+        // Builds the ViewModel with the repository and the sign-out clean-up from the AppContainer.
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as ScpdApp
-                SignInViewModel(app.container.authRepository)
+                SignInViewModel(app.container.authRepository, app.container.clearLocalDataOnSignOut)
             }
         }
     }
