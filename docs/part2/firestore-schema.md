@@ -1,6 +1,6 @@
 # s-CPD Firestore Schema
 
-Last updated: 10 Nov 2026 · Owner: Area A
+Last updated: 30 Nov 2026 · Owner: Area A
 
 ## Conventions
 
@@ -20,7 +20,7 @@ Every area builds on these collections and field names, so please comment here b
 Top-level collections
 ├── users/{uid}               roles, set by Admin
 ├── directory/{email}         email lookup for adding team members
-├── clubs/{clubId}            club name, Drive folder link, officers
+├── clubs/{clubId}            club name, officers
 ├── events/{eventId}          proposal + approved event
 │   ├── team/{email}          scan and review permission
 │   ├── bookings/{uid}        one booking per student
@@ -63,30 +63,38 @@ The manager types a student's email to add them to an event team. The app reads 
 | Field | Type | Written by | Notes |
 | --- | --- | --- | --- |
 | name | string | Admin | Shown as the organiser in Discover |
-| driveFolderUrl | string | Admin | The club's Google Drive folder, opened by the Open club folder button |
 | officerEmails | array of strings | Admin | Lowercase emails of the club's president and vice-president. They can review attendance for every event of the club |
 
 Any signed-in user can read clubs.
 
 ## events
 
-One `events/{eventId}` document holds both the proposal and the approved event, so Admin approves or rejects by changing one `status` field in the console. Once `status` is `approved`, the club can no longer edit the event (R1).
+One `events/{eventId}` document holds both the proposal and the approved event. The proposal follows the university's Event Proposal Form (EPF): sections 1.0, 1.1, 2.0 and 2.1 are top-level fields below, and later sections go in the `proposal` map. Drafts are also autosaved on the manager's phone, so nothing is lost offline. Admin approves or rejects by changing one `status` field in the console. Once `status` is `approved`, the club can no longer edit the event (R1).
 
 | Field | Type | Written by | Notes |
 | --- | --- | --- | --- |
 | clubId | string | Manager | Must equal the manager's `managedClubId`, so a manager can only create events for the club Admin assigned them (A2) |
 | clubName | string | Manager | Copied from `clubs`, so Discover can filter by organiser without reading every club |
 | createdBy | string (uid) | Manager | |
-| title, description, venue | string | Manager | |
+| title | string | Manager | Event title (EPF 1.0), up to 100 characters |
+| eventType | string | Manager | `on_campus` or `off_campus` (EPF 1.0) |
+| eventScale | string | Manager | `minor`, `major`, `high_risk`, `collaboration` or `csr` (EPF 1.0) |
+| capacity | int | Manager | Target no. of attendees (EPF 1.0), 1 or more. Also the booking limit |
+| pricePerStudent | number | Manager | Participation price per student in RM, 0 if free (EPF 1.0) |
 | startTime, endTime | timestamp | Manager | endTime after startTime |
 | bookingCutoff | timestamp | Manager | startTime − 15 min. One cut-off for booking, cancelling and waiting-list actions. Rules check the value |
 | checkinOpens | timestamp | Manager | startTime − 10 min. Rules check the value |
 | checkinCloses | timestamp | Manager | startTime + 30 min. Rules check the value |
-| capacity | int | Manager | 1 or more |
+| venue | string | Manager | Main venue (EPF 1.0) |
+| backupVenues | array of 2 strings | Manager | Two backup venues (EPF 1.0) |
+| hasSafas | bool | Manager | Will there be SAFAS? (EPF 1.1) |
+| safasReason | string | Manager | Required when hasSafas is false (EPF 1.1) |
+| objectives | string | Manager | Under 20 words, checked by the app (EPF 2.0) |
+| description | string | Manager | Under 100 words, checked by the app (EPF 2.1) |
 | bookedCount | int | Booking transaction | Starts at 0. Changes by exactly +1 or −1 together with a booking (Area B) |
-| requestedPoints | int | Manager | Points the manager asks for |
+| requestedPoints | int | Manager | s-CPD points the manager asks for |
 | points | int or null | Admin | Approved points, which can differ from requestedPoints. null until approved |
-| documentsUploaded | bool | Manager | The documents uploaded tick for the club Drive folder |
+| proposal | map | Manager | Reserved for the later EPF sections (committee, timeline, itinerary, budget and others). Not used yet |
 | status | string | Manager / Admin | See below |
 | reviewNote | string | Admin | Reason for rejecting, shown to the club |
 | decidedBy, decidedAt | string, timestamp | Admin | Who decided and when (A1) |
@@ -150,6 +158,7 @@ The record ID is the student's `uid` (the same as the booking ID), and records c
 | Field | Type | Written by | Notes |
 | --- | --- | --- | --- |
 | userId | string (uid) | Scanner | Equals the document ID |
+| studentName, maskedId | string | Scanner | Copied from the booking, for the reviewer's list |
 | method | string | Scanner | `qr` or `manual` |
 | slot | int | Scanner | 0 to 119. qr only |
 | code | string | Scanner | The scanned code. Rules check SHA-256(code) == the booking's `slotHashes[slot]`. qr only |
@@ -159,7 +168,8 @@ The record ID is the student's `uid` (the same as the booking ID), and records c
 | points | int | Scanner | Copied from the event, checked by rules |
 | eventEnd | timestamp | Scanner | Copied from the event, used by the points total |
 | status | string | Scanner / reviewer | See below |
-| reason | string | Scanner / reviewer | Manual: why there was no pass. Rejected: why |
+| reason | string | Scanner | Manual only: why there was no pass |
+| rejectReason | string | Reviewer | Required when rejected: why. Kept separate so the original reason is never overwritten |
 | idCheckMethod | string | Scanner | Manual only, e.g. "student card checked" (C9) |
 | reviewedBy, reviewedAt | string, timestamp | Reviewer | Set on confirm or reject (C10) |
 
@@ -172,7 +182,8 @@ The record ID is the student's `uid` (the same as the booking ID), and records c
 | rejected | Set by a reviewer or Admin, with a reason |
 | escalated | Nice-to-have: sent to Admin by a reviewer (C11) |
 
-A scan that breaks a rule (wrong hash, outside the window, no permission) is refused by Firestore and never stored. The scanner shows the reason from its own local check. Only reviewers (see team) can change `status`, `reason` and `reviewedBy`/`reviewedAt`.
+A scan that breaks a rule (wrong hash, outside the window, no permission) is refused by Firestore and never stored. The scanner shows the reason from its own local check. 
+Only reviewers (see team) can change a `needs_review` record, and only `status` (to `verified` or `rejected`), `rejectReason`, `reviewedBy` and `reviewedAt` (server time).
 
 The student's Pending state (S10) is shown by the app while a record is still in the scanner's upload queue, so it is never stored.
 
@@ -241,6 +252,9 @@ These go in the Part 2 report's "Changes from Part 1" table. Part 1 itself stays
 | AUDIT_LOG | decidedBy/decidedAt on events, reviewedBy/reviewedAt on records, and reversal documents | Admin works in the console, so the app cannot log those actions |
 | Check-in opens 15 min before start | 10 min before start, with the booking cut-off at 15 min | Gives the scanner time to download the final list |
 | Attendance pass valid for 20 seconds | 20-second slots, plus a 5-second grace for the previous slot (up to 25 seconds) | A genuine student is not rejected when the code changes mid-scan or the phone clocks differ slightly |
+| Proposal with title, details, venue, capacity, points | Proposal follows the university's Event Proposal Form (EPF): event type, scale, price, two backup venues, SAFAS, objectives and description | Matches the real form clubs already submit |
+| Proposal documents attached as files | No attachments: the structured form holds the answers, and a PDF in the EPF layout can be exported | File storage needs the paid plan, and a form is less work for managers |
+| Draft only in the database | Draft also autosaved on the phone after every change | Nothing is lost if the manager goes offline or the app closes |
 
 ## Decisions
 

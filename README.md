@@ -1,4 +1,3 @@
-
 # COMP3040 Mobile Device Programming Group B — s-CPD
 
 ## Project Overview
@@ -28,7 +27,7 @@ The s-CPD platform is an Android application designed to help students discover 
 ### How to run the tests
 
 - **Unit tests** (run on your computer, no emulator): `./gradlew testDebugUnitTest` (on Windows: `.\gradlew testDebugUnitTest`)
-  Covers sign-in (ViewModel with a fake repository), booking rules (clash and cut-off), the pass code generator, the check-in window and slots, the QR code checker and the Prepare scanner ViewModel.
+  Covers sign-in (ViewModel with a fake repository), the event proposal rules, form, autosave and Manage events list, booking rules (clash and cut-off), the pass code generator, the check-in window and slots, the QR code checker and the Prepare scanner ViewModel.
 - **Instrumented test** (needs the emulator running): `./gradlew connectedDebugAndroidTest`
   Covers the scanner's Room database (`ScannerDaoTest`).
 
@@ -40,13 +39,14 @@ These are throwaway test accounts in our Firebase project. Do not reuse these pa
 |---|---|-------------|---|
 | Student | student1@example.com | `Test1234!` | Discover events, My pass |
 | Student | student2@example.com | `Test1234!`  | Same as student1 |
-| Event manager | manager@example.com | `Test1234!`  | Home shows Manage events (robotics-club) |
+| Event manager | manager@example.com | `Test1234!`  | Manage events (robotics-club): create, save and submit a proposal, see its status, continue or delete drafts |
 | Committee member | committee@example.com | `Test1234!`  | Committee tools › Prepare scanner for `test-event-1` |
 | Reviewer | reviewer@example.com | `Test1234!`  | Reviewer screens come in the final release |
 | Admin | admin@example.com | `Test1234!`  | Admin work is done in the Firebase console |
 
 ## Releases
 
+- [Final release — 7 Dec 2026](docs/releases/release-3.md): what works, how to test it, known limits
 - [Release 2 — 24 Nov 2026](docs/releases/release-2.md): test data, what works and what's coming
 
 ## Project Documentation
@@ -70,8 +70,8 @@ These are throwaway test accounts in our Firebase project. Do not reuse these pa
 | C: Pass, points, reviewer | Zheng Kai Qi | Attendance pass, My SCPD points, reviewer screens |
 | D: Committee scanner | Ahmed Gobran | Scanner, offline save, upload sync, manual request |
 
-Each area works on its own branch (`area-a` … `area-d`), pushes weekly,
-and merges into `main` by pull request after review by another member.
+Each feature is built on its own short branch named `<area letter>/<feature>` (for example `a/create-proposal`),
+pushed at least weekly, and merged into `main` by pull request after review by another member. The branch is then deleted.
 
 ## Third-party libraries and sources
 
@@ -91,3 +91,4 @@ Add a row whenever you add a library, or use a tutorial or example code.
 | Room | Offline scanner storage | D | Apache 2.0 |
 | KSP (Kotlin Symbol Processing) | Generating Room's database code | D | Apache 2.0 |
 | kotlinx-coroutines-test | Testing ViewModels and coroutines | D | Apache 2.0 |
+| kotlinx-serialization-json | Autosaving the proposal form on the phone as JSON | A | Apache 2.0 |

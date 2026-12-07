@@ -9,13 +9,28 @@ import com.groupb.scpd.data.local.ScannerDatabase
 import com.groupb.scpd.data.pass.AttendanceAndPointsRepository
 import com.groupb.scpd.data.pass.PassRepository
 import com.groupb.scpd.data.pass.SeedStore
+import com.groupb.scpd.data.proposal.FirestoreProposalRepository
+import com.groupb.scpd.data.proposal.ProposalDraftStore
+import com.groupb.scpd.data.proposal.ProposalRepository
 import com.groupb.scpd.data.scanner.FirestoreScannerRepository
 import com.groupb.scpd.data.scanner.ScannerRepository
+import java.io.File
 
 /** Creates every repository once. Each area adds its own line here. Uses the application context only. */
 class AppContainer(context: Context) {
     private val appContext: Context = context.applicationContext   // never an Activity (Storage lecture)
     val authRepository: AuthRepository by lazy { FirebaseAuthRepository() }
+
+    /** Area A: autosaved proposal forms, kept in the app's private file folder. */
+    val proposalDraftStore by lazy {
+        ProposalDraftStore(File(appContext.filesDir, "proposal_drafts"))
+    }
+
+    /** Area A: saves and loads club proposals in Firestore. */
+    val proposalRepository: ProposalRepository by lazy { FirestoreProposalRepository() }
+
+    /** The signed-in user's Firebase uid, or null. Wiring stays here, so ViewModels never touch Firebase. */
+    val currentUserId: () -> String? = { FirebaseAuth.getInstance().currentUser?.uid }
 
     private val scannerDatabase: ScannerDatabase by lazy {
         ScannerDatabase.getInstance(appContext)
@@ -28,21 +43,18 @@ class AppContainer(context: Context) {
         )
     }
 
+    /** Area C: device-local secret seed storage for student passes. */
     val seedStore: SeedStore by lazy {
         SeedStore(appContext)
     }
 
+    /** Area C: student pass QR token generation and verification. */
     val passRepository: PassRepository by lazy {
-        PassRepository(
-            firestore = FirebaseFirestore.getInstance(),
-            auth = FirebaseAuth.getInstance()
-        )
+        PassRepository()
     }
 
+    /** Area C: attendance records, points calculation, and manual review queue. */
     val attendanceAndPointsRepository: AttendanceAndPointsRepository by lazy {
-        AttendanceAndPointsRepository(
-            firestore = FirebaseFirestore.getInstance(),
-            auth = FirebaseAuth.getInstance()
-        )
+        AttendanceAndPointsRepository()
     }
 }
