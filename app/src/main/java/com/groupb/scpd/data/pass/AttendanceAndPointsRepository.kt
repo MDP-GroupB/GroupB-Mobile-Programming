@@ -109,6 +109,7 @@ class AttendanceAndPointsRepository(
         val userDoc = firestore.collection("users").document(reviewerUid).get().await()
         val userEmail = (auth.currentUser?.email ?: userDoc.getString("email"))
             ?.trim()
+            ?.lowercase()
             .orEmpty()
 
         // 1. Event manager: users/{uid}.managedClubId
@@ -140,15 +141,17 @@ class AttendanceAndPointsRepository(
             }
         }
 
-        // 3. Team reviewer: collection-group query on team where email == user's email and canReview == true
+        // 3. Team reviewer: query collectionGroup("team") by lowercased email only (no composite index needed),
+        // then filter canReview == true in code.
         if (userEmail.isNotBlank()) {
             val teamSnap = firestore.collectionGroup("team")
                 .whereEqualTo("email", userEmail)
-                .whereEqualTo("canReview", true)
                 .get()
                 .await()
 
             for (teamDoc in teamSnap.documents) {
+                if (teamDoc.getBoolean("canReview") != true) continue
+
                 val parentEventRef = teamDoc.reference.parent.parent ?: continue
                 if (reviewableEvents.containsKey(parentEventRef.id)) continue
 
