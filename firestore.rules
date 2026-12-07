@@ -262,6 +262,9 @@ service cloud.firestore {
           // Read: the student themselves, or someone who can review this event.
           allow read: if signedIn() && (myUid() == uid || canReviewEvent(eventId));
 
+          // A scanner may open ONE record at their own event, to tell "Duplicate" from "Rejected" after an upload.
+          allow get: if canScanEvent(eventId);
+
           // Create: a scanner on this event, and only a record that passes every check above.
           allow create: if signedIn() && canScanEvent(eventId) && validAttendance(eventId, uid);
 
