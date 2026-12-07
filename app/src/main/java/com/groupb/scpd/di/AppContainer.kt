@@ -26,7 +26,9 @@ class AppContainer(context: Context) {
     val authRepository: AuthRepository by lazy { FirebaseAuthRepository() }
     // Area B: Booking
     val bookingRepository: BookingRepository by lazy {
-        FirebaseBookingRepository()
+        FirebaseBookingRepository(
+            seedStore = seedStore
+        )
     }
 
     /** Area A: autosaved proposal forms, kept in the app's private file folder. */

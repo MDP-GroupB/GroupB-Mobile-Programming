@@ -12,13 +12,16 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.channels.awaitClose
 import com.groupb.scpd.domain.booking.BookingRules
-
+import com.groupb.scpd.data.pass.SeedStore
+import com.groupb.scpd.domain.pass.PassSeedManager
 class FirebaseBookingRepository(
     private val db: FirebaseFirestore =
         FirebaseFirestore.getInstance(),
     private val auth: FirebaseAuth =
-        FirebaseAuth.getInstance()
+        FirebaseAuth.getInstance(),
+    private val seedStore: SeedStore
 ) : BookingRepository {
+
     override fun approvedEvents(): Flow<List<Event>> = callbackFlow {
         val listener = db.collection("events")
             .whereEqualTo("status", "approved")
@@ -136,6 +139,12 @@ class FirebaseBookingRepository(
                 .collection("bookingSchedules")
                 .document(uid)
 
+            val passMaterial =
+                PassSeedManager.createSeedAndHashes(
+                    eventId = eventId,
+                    uid = uid
+                )
+
             db.runTransaction { transaction ->
 
                 // Read all documents before writing.
@@ -246,7 +255,8 @@ class FirebaseBookingRepository(
                     "status" to "confirmed",
                     "bookedAt" to FieldValue.serverTimestamp(),
                     "cancelledAt" to null,
-                    "slotHashes" to emptyList<String>()
+                    "slotHashes" to passMaterial.slotHashes
+
                 )
 
                 // Append the event to the student's schedule.
@@ -276,7 +286,11 @@ class FirebaseBookingRepository(
                     bookedCount + 1
                 )
             }.await()
-
+            seedStore.saveSeed(
+                uid = uid,
+                eventId = eventId,
+                seed = passMaterial.seed
+            )
             Result.success(Unit)
 
         } catch (e: CancellationException) {

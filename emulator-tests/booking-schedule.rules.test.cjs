@@ -248,7 +248,11 @@ test("Valid booking updates all three documents atomically", async () => {
         status: "confirmed",
         bookedAt: serverTimestamp(),
         cancelledAt: null,
-        slotHashes: []
+   slotHashes: Array.from(
+    { length: 120 },
+    (_, i) => i.toString(16).padStart(64, "0")
+)
+
     });
 
     batch.set(scheduleRef, {
@@ -297,7 +301,11 @@ test("First-time student can create booking schedule atomically", async () => {
         status: "confirmed",
         bookedAt: serverTimestamp(),
         cancelledAt: null,
-        slotHashes: []
+       slotHashes: Array.from(
+    { length: 120 },
+    (_, i) => i.toString(16).padStart(64, "0")
+)
+
     });
 
     batch.set(scheduleRef, {
@@ -417,7 +425,11 @@ async function testBlockedBooking({ eventId, uid, full }) {
         status: "confirmed",
         bookedAt: serverTimestamp(),
         cancelledAt: null,
-        slotHashes: []
+        slotHashes: Array.from(
+    { length: 120 },
+    (_, i) => i.toString(16).padStart(64, "0")
+)
+
     });
 
     // Student schedule
@@ -965,7 +977,11 @@ function makeRebookingBatch(db, fixture, includeSchedule = true) {
     status: "confirmed",
     bookedAt: rebookingFs.serverTimestamp(),
     cancelledAt: null,
-    slotHashes: []
+    slotHashes: Array.from(
+    { length: 120 },
+    (_, i) => i.toString(16).padStart(64, "0")
+)
+
   });
 
   if (includeSchedule) {
