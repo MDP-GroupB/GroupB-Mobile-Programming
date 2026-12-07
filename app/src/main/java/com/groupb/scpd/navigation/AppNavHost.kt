@@ -21,6 +21,7 @@ import com.groupb.scpd.ui.scanner.PrepareScannerScreen
 import com.groupb.scpd.ui.signin.SignInScreen
 import com.groupb.scpd.ui.signin.SignInViewModel
 import com.groupb.scpd.ui.scanner.ScanScreen
+import com.groupb.scpd.ui.team.EventTeamRoute
 
 @Composable
 fun AppNavHost(
@@ -113,6 +114,7 @@ fun AppNavHost(
                     clubId = clubId,
                     onNewProposal = { navController.navigate(Routes.PROPOSAL_FORM) },
                     onOpenProposal = { id -> navController.navigate("${Routes.PROPOSAL_FORM}?proposalId=$id") },
+                    onOpenTeam = { id -> navController.navigate(Routes.eventTeamRoute(id)) },
                 )
             }
         }
@@ -134,6 +136,19 @@ fun AppNavHost(
                     clubId = clubId,
                     proposalId = entry.arguments?.getString("proposalId"),
                     onDone = { navController.popBackStack() },
+                )
+            }
+        }
+
+
+        // Area A: Event team (C3). Only event managers; the rules also check it is their club's event.
+        composable(Routes.EVENT_TEAM) { entry ->
+            if (profile?.managedClubId == null) {
+                LaunchedEffect(Unit) { goToSignIn() }
+            } else {
+                EventTeamRoute(
+                    eventId = entry.arguments?.getString("eventId").orEmpty(),
+                    onBack = { navController.popBackStack() },
                 )
             }
         }
