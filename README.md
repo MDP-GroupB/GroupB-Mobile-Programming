@@ -27,9 +27,35 @@ The s-CPD platform is an Android application designed to help students discover 
 ### How to run the tests
 
 - **Unit tests** (run on your computer, no emulator): `./gradlew testDebugUnitTest` (on Windows: `.\gradlew testDebugUnitTest`)
-  Covers sign-in (ViewModel with a fake repository), the event proposal rules, form, autosave and Manage events list, booking rules (clash and cut-off), the pass code generator, the check-in window and slots, the QR code checker and the Prepare scanner ViewModel.
-- **Instrumented test** (needs the emulator running): `./gradlew connectedDebugAndroidTest`
+  Covers sign-in and sign-out (the roster is cleared), Home's scanner access, the event proposal rules, budget sums, form, autosave and Manage events list, the event team (C3), booking rules (clash and cut-off), the pass code generator, the check-in window and slots, the QR code checker and the scanner ViewModels.
+- **Instrumented tests** (need the emulator running): `./gradlew connectedDebugAndroidTest`
   Covers the scanner's Room database (`ScannerDaoTest`).
+- **Security Rules tests** (94 tests, run against the local Firestore emulator, never the real project):
+    1. Once: install [Node.js](https://nodejs.org) (LTS) and the Firebase CLI (`npm install -g firebase-tools`), then `cd rules-tests`, `npm install`, `cd ..`.
+    2. The emulator needs Java 21 or newer. Android Studio includes one; on Windows PowerShell:
+       `$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"; $env:Path = "$env:JAVA_HOME\bin;$env:Path"`
+    3. From the repository root: `firebase emulators:exec --only firestore --project demo-scpd "npm --prefix rules-tests test"`
+
+  They cover who may scan and see an event team, every Part 1 cheating row (from home, old screenshot, repeated scan, scan after the event, fake QR, friend), fake points, the reviewer rules (C10), booking cut-off and capacity, and the private EPF document.
+
+### Testing check-in on the emulator (paste-code mode)
+
+Emulators cannot scan a real QR code reliably, so the scanner also accepts a pasted pass code (Part 1, section 2).
+
+1. Start two Pixel 2 emulators. Sign in on one as `student1@example.com` and on the other as `committee@example.com`.
+2. Student: **Discover events** › book an event whose check-in is open (T-10 to T+30 minutes; Admin can set the start time in the console) › **My pass** › **Copy code**.
+3. Committee: **Committee tools** › the event › **Download roster** › scan screen › paste the code within 20 seconds. The student is checked in; pasting it again says it is already recorded.
+4. Back online, the record uploads, and the student's **My SCPD points** shows it once the event has ended.
+
+**Backup for testers:** [`tools/test-pass-codes.html`](tools/test-pass-codes.html) makes valid codes for the ready-made `test-event-1` bookings (student1 and student2, test seed only). Use it to try the scanner alone, or rare cases such as an expired code.
+
+**Make sure the times match exactly.**
+The start time entered on the page must match `test-event-1`'s `startTime` in Firestore, including the seconds. If they don't match, the page and scanner will calculate different 20-second slots, causing every code to show **Code Expired**.
+After updating `startTime`, click **Download roster** again so the scanner gets the updated start time.
+Also, make sure your computer and emulator clocks are synchronised and differ by no more than a few seconds.
+On the emulator, go to **Settings → System → Date & time** and enable **Set time automatically**.
+
+The test seed is for test data only. Real bookings get their own secret seed on the student's phone.
 
 ### Test accounts
 
@@ -45,7 +71,7 @@ These are throwaway test accounts in our Firebase project. Do not reuse these pa
 | Event manager (chess-club) | manager2@example.com | `Test1234!` | Manage events for chess-club. Scanning `test-event-1` (robotics-club) is refused. |
 | Committee member | committee@example.com | `Test1234!` | Invited to the `test-event-1` team: Committee tools › Prepare scanner |
 | Team member who can review | reviewer@example.com | `Test1234!` | Added to the `test-event-1` team with **Can review** ticked: scan, plus review attendance (Area C) |
-| Admin | admin@example.com | `Test1234!` | Admin work is done in the Firebase console |
+| Admin | admin@example.com | `Test1234!` | Admin work is done in the Firebase console: see the [Admin guide](docs/part2/admin-guide.md) |
 
 ## Releases
 
@@ -63,11 +89,12 @@ These are throwaway test accounts in our Firebase project. Do not reuse these pa
 
 ### Part 2 — Implementation
 - [Firestore schema](docs/part2/firestore-schema.md)
+- [Admin guide](docs/part2/admin-guide.md): how the s-CPD office approves proposals, assigns club managers and reverses points in the Firebase console (A1 to A3)
 
 ## Team areas and workflow
 
-| Area | Owner        | Builds |
-  |---|--------------|---|
+| Area | Owner | Builds |
+|---|---|---|
 | A: Foundation, security, club side | Yew Xin Nie  | Firebase, sign-in and roles, Security Rules, club manager screens, README |
 | B: Student booking | Lishuai      | Discover, event details, booking, cancel, My bookings |
 | C: Pass, points, reviewer | Zheng Kai Qi | Attendance pass, My SCPD points, reviewer screens |
@@ -95,3 +122,9 @@ Add a row whenever you add a library, or use a tutorial or example code.
 | KSP (Kotlin Symbol Processing) | Generating Room's database code | D | Apache 2.0 |
 | kotlinx-coroutines-test | Testing ViewModels and coroutines | D | Apache 2.0 |
 | kotlinx-serialization-json | Autosaving the proposal form on the phone as JSON | A | Apache 2.0 |
+| @firebase/rules-unit-testing | Security Rules tests against the Firestore emulator | A | Apache 2.0 |
+| Firebase JavaScript SDK (`firebase`) | Reads and writes in the Security Rules tests | A | Apache 2.0 |
+| Cloud Firestore emulator (Firebase Local Emulator Suite) | Running the Security Rules tests locally | A | Google Terms of Service |
+| Node.js test runner (`node:test`) | Running the Security Rules tests | A | MIT |
+| qrcodejs (cdnjs) | Drawing the QR code on the test pass code page | A | MIT |
+| [Firebase docs: Test your Security Rules](https://firebase.google.com/docs/rules/unit-tests) | How the rules tests are set up | A | Documentation (CC BY 4.0) |
