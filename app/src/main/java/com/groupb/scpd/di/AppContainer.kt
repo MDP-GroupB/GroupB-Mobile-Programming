@@ -6,12 +6,15 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.groupb.scpd.data.AuthRepository
 import com.groupb.scpd.data.FirebaseAuthRepository
 import com.groupb.scpd.data.local.ScannerDatabase
+import com.groupb.scpd.data.pass.AttendanceAndPointsRepository
+import com.groupb.scpd.data.pass.PassRepository
+import com.groupb.scpd.data.pass.SeedStore
 import com.groupb.scpd.data.proposal.FirestoreProposalRepository
 import com.groupb.scpd.data.proposal.ProposalDraftStore
 import com.groupb.scpd.data.proposal.ProposalRepository
+import com.groupb.scpd.data.scanner.AttendanceUploadWorker
 import com.groupb.scpd.data.scanner.FirestoreScannerRepository
 import com.groupb.scpd.data.scanner.ScannerRepository
-import com.groupb.scpd.data.scanner.AttendanceUploadWorker
 import java.io.File
 
 /** Creates every repository once. Each area adds its own line here. Uses the application context only. */
@@ -41,7 +44,21 @@ class AppContainer(context: Context) {
         )
     }
 
+    /** Area C: device-local secret seed storage for student passes. */
+    val seedStore: SeedStore by lazy {
+        SeedStore(appContext)
+    }
+
+    /** Area C: student pass QR token generation and verification. */
+    val passRepository: PassRepository by lazy {
+        PassRepository()
+    }
+
+    /** Area C: attendance records, points calculation, and manual review queue. */
+    val attendanceAndPointsRepository: AttendanceAndPointsRepository by lazy {
+        AttendanceAndPointsRepository()
+    }
+
     /** Area D: schedules WorkManager to upload queued offline scans once connected. */
     val enqueueAttendanceUpload: () -> Unit = { AttendanceUploadWorker.enqueue(appContext) }
-
 }
