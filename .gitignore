@@ -16,3 +16,4 @@ local.properties
 /.idea/
 firebase-debug.log
 firestore-debug.log
+node_modules/
