@@ -183,7 +183,8 @@ fun AppNavHost(
             }
 
             // Enable booking only when running with local Firebase Emulators.
-            val bookingReady = app.isLocalEmulatorMode
+            val bookingReady = true
+
 
 
 
@@ -229,10 +230,9 @@ fun AppNavHost(
                     },
 
                     onBook = {
-                        if (!bookingReady) {
-                            bookingMessage = "Booking is not enabled yet."
-                        } else if (!isBooking) {
+                        if (!isBooking) {
                             val currentProfile = profile
+
 
                             if (currentProfile == null) {
                                 bookingMessage = "Please sign in first."

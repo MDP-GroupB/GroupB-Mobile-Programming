@@ -35,7 +35,7 @@ class ScpdApp : Application() {
 
             firestore.useEmulator(
                 "10.0.2.2",
-                8080
+                8085
             )
 
             // Avoid mixing cached cloud data with emulator data.

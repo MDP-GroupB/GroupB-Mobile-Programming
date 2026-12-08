@@ -55,6 +55,23 @@ before(async () => {
             }
         );
 
+        // Create student profiles required by validNewBooking()
+        await setDoc(
+            doc(context.firestore(), "users", "test-student-1"),
+            {
+                name: "Student One",
+                maskedId: "203***11"
+            }
+        );
+
+        await setDoc(
+            doc(context.firestore(), "users", "test-student-new"),
+            {
+                name: "New Student",
+                maskedId: "204***22"
+            }
+        );
+
         // Create approved test event
         const startTime = new Date(
             Date.now() + 2 * 60 * 60 * 1000

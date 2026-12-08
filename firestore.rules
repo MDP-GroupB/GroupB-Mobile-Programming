@@ -340,7 +340,7 @@ function validFirstBookingScheduleCreate() {
     // The event must be approved and open
     && exists(eventPath)
     && get(eventPath).data.status == 'approved'
-    && request.time < get(eventPath).data.bookingCutoff
+    && beforeCutoff(get(eventPath).data)
     && get(eventPath).data.bookedCount <
        get(eventPath).data.capacity
 
@@ -402,8 +402,7 @@ function validBookingScheduleCancellation() {
     && get(bookingPath).data.status == 'confirmed'
 
     // Cancellation must happen before booking cutoff (T-15).
-    && request.time < get(eventPath).data.bookingCutoff
-
+    && beforeCutoff(get(eventPath).data)
 
     // The related booking must become cancelled.
     && getAfter(bookingPath).data.status == 'cancelled'
@@ -490,7 +489,7 @@ allow create: if validFirstBookingScheduleCreate();
 
       return signedIn()
         && resource.data.status == 'approved'
-        && request.time < resource.data.bookingCutoff
+        && beforeCutoff(resource.data)
 
         // Only bookedCount can change
         && changedKeys().hasOnly(['bookedCount'])
@@ -546,7 +545,7 @@ function validAtomicBookingCounterDecrease() {
 
   return signedIn()
     && resource.data.status == 'approved'
-    && request.time < resource.data.bookingCutoff
+    && beforeCutoff(resource.data)
 
     // Only bookedCount may change.
     && changedKeys().hasOnly(['bookedCount'])
@@ -587,19 +586,10 @@ function validAtomicBookingCounterDecrease() {
 
       match /bookings/{uid} {
         allow read: if signedIn() && (myUid() == uid || canScanEvent(eventId));
-        allow create: if signedIn()
+       allow create: if signedIn()
     && myUid() == uid
-    && request.resource.data.userId == uid
-    && exists(/databases/$(database)/documents/events/$(eventId))
-    && get(/databases/$(database)/documents/events/$(eventId)).data.status == 'approved'
-    && request.time < get(/databases/$(database)/documents/events/$(eventId)).data.bookingCutoff
-    && getAfter(/databases/$(database)/documents/events/$(eventId)).data.bookedCount ==
-       get(/databases/$(database)/documents/events/$(eventId)).data.bookedCount + 1
-    && getAfter(/databases/$(database)/documents/events/$(eventId)).data.bookedCount ==
-   get(/databases/$(database)/documents/events/$(eventId)).data.bookedCount + 1
-&& request.resource.data.slotHashes is list
-&& request.resource.data.slotHashes.size() == 120;
-
+    && validNewBooking(eventId, uid)
+    && countGoesUp(eventId);
 
 
 function validAtomicBookingCancellation() {
@@ -629,7 +619,7 @@ function validAtomicBookingCancellation() {
     // Check event and cancellation deadline.
     && exists(eventPath)
     && get(eventPath).data.status == 'approved'
-    && request.time < get(eventPath).data.bookingCutoff
+    && beforeCutoff(get(eventPath).data)
 
     // Event counter must decrease in the same transaction.
     && get(eventPath).data.bookedCount > 0
@@ -690,7 +680,7 @@ function validAtomicBookingRebooking() {
 
     // Event must remain eligible.
     && event.status == 'approved'
-    && request.time < event.bookingCutoff
+    && beforeCutoff(event)
     && event.bookedCount >= 0
     && event.bookedCount < event.capacity
 

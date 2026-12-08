@@ -12,8 +12,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
-import androidx.compose.ui.platform.LocalContext
-import com.groupb.scpd.ScpdApp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import com.groupb.scpd.domain.booking.BookedEvent
@@ -23,7 +21,6 @@ fun MyBookingsScreen(
     viewModel: MyBookingsViewModel,
     onBack: () -> Unit
 ) {
-    val app = LocalContext.current.applicationContext as ScpdApp
 
     val uiState by viewModel.state.collectAsStateWithLifecycle()
 
@@ -103,7 +100,6 @@ fun MyBookingsScreen(
 
                             Text("Date: $date")
                             Text("Status: Confirmed")
-                            if (app.isLocalEmulatorMode) {
                                 Spacer(Modifier.height(12.dp))
 
                                 OutlinedButton(
@@ -119,7 +115,6 @@ fun MyBookingsScreen(
                                             "Cancel Booking"
                                     )
                                 }
-                            }
                         }
                     }
                 }

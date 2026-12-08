@@ -225,15 +225,6 @@ Only reviewers (see team) can change a `needs_review` record, and only `status` 
 
 The student's Pending state (S10) is shown by the app while a record is still in the scanner's upload queue, so it is never stored.
 
-## bookingSchedules/{uid}
-
-Each student's own list of booked event times, kept by the booking screen for the clash check (S5). Only the student reads or writes it.
-
-| Field | Type | Notes |
-| --- | --- | --- |
-| userId | string (uid) | Equals the document ID |
-| confirmedEvents | array of maps | eventId, startTimeMillis, endTimeMillis |
-
 ## Points
 
 A student's total is calculated, not stored. It is the sum of `points` over their verified attendance records whose `eventEnd` has passed, minus the sum of their reversals (S11, A3).
