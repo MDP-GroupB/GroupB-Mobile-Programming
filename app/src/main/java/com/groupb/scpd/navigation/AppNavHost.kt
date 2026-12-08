@@ -1,45 +1,46 @@
 package com.groupb.scpd.navigation
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import com.groupb.scpd.ui.booking.DiscoverScreen
-import com.groupb.scpd.ui.common.PlaceholderScreen
-import com.groupb.scpd.ui.home.HomeScreen
-import com.groupb.scpd.ui.pass.PassScreen
-import com.groupb.scpd.ui.scanner.PrepareScannerScreen
-import com.groupb.scpd.ui.signin.SignInScreen
-import com.groupb.scpd.ui.signin.SignInViewModel
-import com.groupb.scpd.ui.scanner.ScanScreen
-
-import androidx.activity.compose.BackHandler
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.platform.LocalContext
-import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import com.groupb.scpd.ScpdApp
 import com.groupb.scpd.domain.booking.Event
+import com.groupb.scpd.navigation.Routes.eventTeamRoute
+import com.groupb.scpd.ui.booking.DiscoverScreen
+import com.groupb.scpd.ui.booking.DiscoverViewModel
 import com.groupb.scpd.ui.booking.EventDetailsScreen
 import com.groupb.scpd.ui.booking.MyBookingsScreen
-import com.groupb.scpd.ui.proposal.ManageEventsRoute
-import com.groupb.scpd.ui.proposal.ProposalFormRoute
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
-import com.groupb.scpd.ui.booking.DiscoverViewModel
 import com.groupb.scpd.ui.booking.MyBookingsViewModel
+import com.groupb.scpd.ui.home.HomeScreen
+import com.groupb.scpd.ui.home.HomeViewModel
+import com.groupb.scpd.ui.pass.PassScreen
 import com.groupb.scpd.ui.pass.PointsAndStatusScreen
 import com.groupb.scpd.ui.pass.ReviewerScreen
+import com.groupb.scpd.ui.proposal.ManageEventsRoute
+import com.groupb.scpd.ui.proposal.ProposalFormRoute
+import com.groupb.scpd.ui.scanner.PrepareScannerScreen
+import com.groupb.scpd.ui.scanner.ScanScreen
+import com.groupb.scpd.ui.signin.SignInScreen
+import com.groupb.scpd.ui.signin.SignInViewModel
+import com.groupb.scpd.ui.team.EventTeamRoute
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 @Composable
 fun AppNavHost(
@@ -100,8 +101,20 @@ fun AppNavHost(
                     goToSignIn()
                 }
             } else {
+                val homeViewModel: HomeViewModel =
+                    viewModel(factory = HomeViewModel.Factory)
+
+                val homeState by homeViewModel.state.collectAsStateWithLifecycle()
+
+                LaunchedEffect(profile) {
+                    homeViewModel.start(profile)
+                }
+
                 HomeScreen(
                     profile = profile,
+                    canScan = homeState.canScan,
+                    canReview = homeState.canReview,
+
                     onDiscover = {
                         navController.navigate(Routes.STUDENT_HOME)
                     },
@@ -283,10 +296,14 @@ fun AppNavHost(
                     onNewProposal = {
                         navController.navigate(Routes.PROPOSAL_FORM)
                     },
+
                     onOpenProposal = { id ->
                         navController.navigate(
                             "${Routes.PROPOSAL_FORM}?proposalId=$id"
                         )
+                    },
+                    onOpenTeam = { id ->
+                        navController.navigate(Routes.eventTeamRoute(id))
                     }
                 )
             }
@@ -317,7 +334,19 @@ fun AppNavHost(
             }
         }
 
-
+// Area A: Event team management
+        composable(Routes.EVENT_TEAM) { entry ->
+            if (profile?.managedClubId == null) {
+                LaunchedEffect(Unit) {
+                    goToSignIn()
+                }
+            } else {
+                EventTeamRoute(
+                    eventId = entry.arguments?.getString("eventId").orEmpty(),
+                    onBack = { navController.popBackStack() }
+                )
+            }
+        }
         composable(Routes.SCANNER_HOME) {
             PrepareScannerScreen(
                 onStartScanning = { eventId ->

@@ -1,9 +1,12 @@
 package com.groupb.scpd.data.proposal
 
+import com.groupb.scpd.domain.proposal.CommitteeRow
+import com.groupb.scpd.domain.proposal.EpfDetails
 import com.groupb.scpd.domain.proposal.EventScale
 import com.groupb.scpd.domain.proposal.EventType
 import com.groupb.scpd.domain.proposal.ProposalDraft
 import com.groupb.scpd.domain.proposal.ProposalStatus
+import com.groupb.scpd.domain.proposal.TimelineRow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -71,5 +74,28 @@ class ProposalMapperTest {
         assertEquals(ProposalStatus.REJECTED, row.status)
         assertEquals("Venue too small.", row.reviewNote)
         assertEquals(2, row.points)
+    }
+
+    @Test
+    fun `committee and timeline survive saving and loading the private part`() {
+        val details = EpfDetails(
+            committee = listOf(
+                CommitteeRow(
+                    "Organising Chairperson",
+                    " Student One ",
+                    "0123456789",
+                    "20311111"
+                )
+            ),
+            timeline = listOf(TimelineRow("22 October 2026", "EPF Submission", "SA Office")),
+        )
+        val back = ProposalMapper.toDetails(ProposalMapper.detailsFields(details))
+        assertEquals("Student One", back.committee.single().name)   // trimmed
+        assertEquals("EPF Submission", back.timeline.single().task)
+    }
+
+    @Test
+    fun `a missing private part loads as empty`() {
+        assertEquals(EpfDetails(), ProposalMapper.toDetails(null))
     }
 }

@@ -1,5 +1,8 @@
 package com.groupb.scpd.data.proposal
 
+import com.groupb.scpd.domain.proposal.BudgetRow
+import com.groupb.scpd.domain.proposal.CommitteeRow
+import com.groupb.scpd.domain.proposal.EpfDetails
 import com.groupb.scpd.domain.proposal.EventScale
 import com.groupb.scpd.domain.proposal.EventType
 import com.groupb.scpd.domain.proposal.ProposalDraft
@@ -63,5 +66,32 @@ class ProposalDraftStoreTest {
         val store = ProposalDraftStore(tempFolder.root, StandardTestDispatcher(testScheduler))
         File(tempFolder.root, "proposal_bad.json").writeText("{ not json")
         assertNull(store.load("bad"))
+    }
+
+    @Test fun `EPF sections survive saving on the phone`() = runTest {
+        val store = ProposalDraftStore(tempFolder.root, StandardTestDispatcher(testScheduler))
+        val withDetails = draft.copy(
+            details = EpfDetails(
+                committee = listOf(
+                    CommitteeRow(
+                        "Organising Chairperson",
+                        "Club President",
+                        "0123456789",
+                        "20366666"
+                    )
+                ),
+                expenses = listOf(BudgetRow("Pizza", "120")),
+            ),
+        )
+        store.save("event1", withDetails)
+        assertEquals(withDetails, store.load("event1"))
+    }
+
+    @Test fun `a draft saved before the EPF sections existed still opens`() = runTest {
+        val store = ProposalDraftStore(tempFolder.root, StandardTestDispatcher(testScheduler))
+        File(tempFolder.root, "proposal_old.json").writeText("""{"title":"Old draft"}""")
+        val loaded = store.load("old")
+        assertEquals("Old draft", loaded?.title)
+        assertEquals(EpfDetails(), loaded?.details)
     }
 }

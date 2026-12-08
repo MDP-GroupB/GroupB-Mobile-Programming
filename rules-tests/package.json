@@ -1,0 +1,13 @@
+{
+  "name": "scpd-rules-tests",
+  "private": true,
+  "type": "module",
+  "description": "Firestore Security Rules tests (Area A). Run from the repo root: firebase emulators:exec --only firestore --project demo-scpd \"npm --prefix rules-tests test\"",
+  "scripts": {
+    "test": "node --test --test-concurrency=1"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "firebase": "^13.4.0"
+  }
+}

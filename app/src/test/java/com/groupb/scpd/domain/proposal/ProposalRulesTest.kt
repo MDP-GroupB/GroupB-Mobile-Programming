@@ -30,6 +30,11 @@ class ProposalRulesTest {
         objectives = "Teach beginners to build and program a simple line-following robot.",
         description = "A hands-on workshop where students assemble a small robot and program it to follow a line.",
         requestedPoints = 2,
+        details = EpfDetails(
+            committee = listOf(CommitteeRow("Organising Chairperson", "Club President", "0123456789", "20366666")),
+            timeline = listOf(TimelineRow("20 November 2026", "EPF submission", "SA Office")),
+            itinerary = listOf(ItineraryRow("25 Nov 2026 1800", "Robot building", "", "BB80", "Organising Chairperson")),
+        ),
     )
 
     private fun problem(d: ProposalDraft) = ProposalRules.problemBeforeSubmit(d, now)
@@ -86,6 +91,37 @@ class ProposalRulesTest {
         assertTrue(ProposalProblem.MISSING_TITLE in problems)
         assertTrue(ProposalProblem.MISSING_SAFAS in problems)
         assertTrue(ProposalProblem.MISSING_DESCRIPTION in problems)
+    }
+
+
+    @Test fun `a committee member is required`() = assertEquals(
+        ProposalProblem.MISSING_COMMITTEE,
+        problem(complete.copy(details = complete.details.copy(committee = emptyList()))),
+    )
+
+    @Test fun `every committee box must be filled in`() = assertEquals(
+        ProposalProblem.INCOMPLETE_COMMITTEE,
+        problem(complete.copy(details = complete.details.copy(committee = listOf(CommitteeRow(role = "Chair", name = "Student One"))))),
+    )
+
+    @Test fun `a milestone needs a deadline and a task, but dept is optional`() {
+        assertNull(problem(complete.copy(details = complete.details.copy(timeline = listOf(TimelineRow("May 2026", "Planning", ""))))))
+        assertEquals(
+            ProposalProblem.INCOMPLETE_TIMELINE,
+            problem(complete.copy(details = complete.details.copy(timeline = listOf(TimelineRow("", "Planning", ""))))),
+        )
+    }
+
+    @Test fun `an itinerary activity is required`() = assertEquals(
+        ProposalProblem.MISSING_ITINERARY,
+        problem(complete.copy(details = complete.details.copy(itinerary = emptyList()))),
+    )
+
+    @Test fun `a budget line needs a valid amount`() {
+        val bad = complete.details.copy(expenses = listOf(BudgetRow("Pizza", "abc")))
+        assertEquals(ProposalProblem.INCOMPLETE_BUDGET, problem(complete.copy(details = bad)))
+        val good = complete.details.copy(expenses = listOf(BudgetRow("Pizza", "RM 120.50")))
+        assertNull(problem(complete.copy(details = good)))
     }
 
 }

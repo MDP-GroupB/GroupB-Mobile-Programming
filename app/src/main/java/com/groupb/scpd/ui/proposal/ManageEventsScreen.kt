@@ -33,12 +33,17 @@ import com.groupb.scpd.domain.proposal.ProposalSummary
 
 /** Connects the Manage events screen to its ViewModel. Used by AppNavHost. */
 @Composable
-fun ManageEventsRoute(clubId: String, onNewProposal: () -> Unit, onOpenProposal: (String) -> Unit) {
+fun ManageEventsRoute(
+    clubId: String,
+    onNewProposal: () -> Unit,
+    onOpenProposal: (String) -> Unit,
+    onOpenTeam: (String) -> Unit,
+) {
     val viewModel: ManageEventsViewModel = viewModel(factory = ManageEventsViewModel.Factory)
     // Runs every time this screen is shown, so a form just left on this phone appears at once.
     LaunchedEffect(clubId) { viewModel.start(clubId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
-    ManageEventsScreen(state, onNewProposal, onOpenProposal, onDeleteDraft = viewModel::deleteDraft)
+    ManageEventsScreen(state, onNewProposal, onOpenProposal, onOpenTeam, onDeleteDraft = viewModel::deleteDraft)
 }
 
 /** Manage events (C2): every proposal of the club with its status. It only shows the state and reports taps. */
@@ -47,6 +52,7 @@ fun ManageEventsScreen(
     state: ManageEventsUiState,
     onNewProposal: () -> Unit,
     onOpenProposal: (String) -> Unit,
+    onOpenTeam: (String) -> Unit,
     onDeleteDraft: (ProposalSummary) -> Unit,
 ) {
     // The draft waiting for "Delete?" to be confirmed, or null when no question is open.
@@ -72,7 +78,7 @@ fun ManageEventsScreen(
             }
             else -> LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(state.proposals, key = { it.id }) { proposal ->
-                    ProposalCard(proposal, onOpenProposal, onDelete = { toDelete = proposal })
+                    ProposalCard(proposal, onOpenProposal, onOpenTeam, onDelete = { toDelete = proposal })
                 }
             }
         }
@@ -97,7 +103,12 @@ fun ManageEventsScreen(
 
 /** One proposal: title, date, status, and what the manager can do next. */
 @Composable
-private fun ProposalCard(proposal: ProposalSummary, onOpen: (String) -> Unit, onDelete: () -> Unit) {
+private fun ProposalCard(
+    proposal: ProposalSummary,
+    onOpen: (String) -> Unit,
+    onOpenTeam: (String) -> Unit,
+    onDelete: () -> Unit,
+) {
     OutlinedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(proposal.title, style = MaterialTheme.typography.titleMedium)
@@ -122,6 +133,10 @@ private fun ProposalCard(proposal: ProposalSummary, onOpen: (String) -> Unit, on
                     Button(onClick = { onOpen(proposal.id) }) {
                         Text(if (proposal.status == ProposalStatus.REJECTED) "Edit and resubmit" else "Continue")
                     }
+                }
+                // C3: only an approved event has a team (people who can scan it).
+                if (proposal.status == ProposalStatus.APPROVED) {
+                    Button(onClick = { onOpenTeam(proposal.id) }) { Text("Event team") }
                 }
                 if (proposal.status == ProposalStatus.DRAFT) {
                     TextButton(onClick = onDelete) { Text("Delete", color = MaterialTheme.colorScheme.error) }

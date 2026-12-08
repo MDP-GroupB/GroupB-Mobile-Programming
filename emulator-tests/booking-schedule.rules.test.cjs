@@ -27,7 +27,7 @@ before(async () => {
     projectId: "demo-mdp-booking",
     firestore: {
         host: "127.0.0.1",
-        port: 8080,
+        port: 8085,
         rules: fs.readFileSync(
             path.join(__dirname, "..", "firestore.rules"),
             "utf8"

@@ -1,11 +1,15 @@
 package com.groupb.scpd.ui.proposal
 
 import com.groupb.scpd.data.proposal.ProposalDraftStore
+import com.groupb.scpd.domain.proposal.CommitteeRow
+import com.groupb.scpd.domain.proposal.EpfDetails
 import com.groupb.scpd.domain.proposal.EventScale
 import com.groupb.scpd.domain.proposal.EventType
 import com.groupb.scpd.domain.proposal.FormSection
+import com.groupb.scpd.domain.proposal.ItineraryRow
 import com.groupb.scpd.domain.proposal.ProposalDraft
 import com.groupb.scpd.domain.proposal.ProposalProblem
+import com.groupb.scpd.domain.proposal.TimelineRow
 import com.groupb.scpd.testutil.MainDispatcherRule
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -56,6 +60,26 @@ class ProposalFormViewModelTest {
         objectives = "Teach beginners to build and program a simple line-following robot.",
         description = "A hands-on workshop where students assemble a small robot.",
         requestedPoints = 2,
+        details = EpfDetails(
+            committee = listOf(
+                CommitteeRow(
+                    "Organising Chairperson",
+                    "Club President",
+                    "0123456789",
+                    "20366666"
+                )
+            ),
+            timeline = listOf(TimelineRow("20 November 2026", "EPF submission", "SA Office")),
+            itinerary = listOf(
+                ItineraryRow(
+                    "25 Nov 2026 1800",
+                    "Robot building",
+                    "",
+                    "BB80",
+                    "Organising Chairperson"
+                )
+            ),
+        ),
     )
 
     @Test fun `a new proposal starts empty on the first page`() = runTest {
