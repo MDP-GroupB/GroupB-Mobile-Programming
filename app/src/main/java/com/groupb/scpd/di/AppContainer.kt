@@ -16,6 +16,7 @@ import com.groupb.scpd.data.proposal.ProposalDraftStore
 import com.groupb.scpd.data.proposal.ProposalRepository
 import com.groupb.scpd.data.scanner.AttendanceUploadWorker
 import com.groupb.scpd.data.scanner.FirestoreScannerRepository
+import com.groupb.scpd.data.scanner.PostCutoffSyncWorker
 import com.groupb.scpd.data.scanner.ScannerRepository
 import com.groupb.scpd.data.team.FirestoreTeamRepository
 import com.groupb.scpd.data.team.TeamRepository
@@ -65,6 +66,11 @@ class AppContainer(context: Context) {
 
     /** Area D: schedules WorkManager to upload queued offline scans once connected. */
     val enqueueAttendanceUpload: () -> Unit = { AttendanceUploadWorker.enqueue(appContext) }
+
+    /** Area D: schedules WorkManager to refresh the final roster right after the T-15 booking cut-off. */
+    val schedulePostCutoffSync: (String, Long) -> Unit = { eventId, eventStartMillis ->
+        PostCutoffSyncWorker.schedule(appContext, eventId, eventStartMillis)
+    }
 
     /** Area A: event teams (C3) and the student directory. */
     val teamRepository: TeamRepository by lazy { FirestoreTeamRepository() }
