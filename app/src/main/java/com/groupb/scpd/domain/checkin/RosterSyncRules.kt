@@ -24,6 +24,15 @@ object RosterSyncRules {
         return lastUpdatedAtMillis < bookingCutoffMillis(eventStartMillis)
     }
 
+    /** Convenience overload for a nullable [CachedEvent] loaded from Room. */
+    fun isRosterOutdated(cachedEvent: CachedEvent?): Boolean {
+        if (cachedEvent == null) return false
+        return isRosterOutdated(
+            lastUpdatedAtMillis = cachedEvent.updatedAtMillis,
+            eventStartMillis = cachedEvent.startTimeMillis
+        )
+    }
+
     /**
      * Delay in milliseconds until the scheduled post-cutoff sync should run
      * (5 seconds after bookingCutoff so last-second bookings settle), or null if

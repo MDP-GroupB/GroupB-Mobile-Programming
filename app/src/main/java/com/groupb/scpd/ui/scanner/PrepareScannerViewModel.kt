@@ -66,11 +66,7 @@ class PrepareScannerViewModel(
             repository.observeCachedBookingCount(trimmed).collect { count ->
                 val cachedEvent = repository.getCachedEvent(trimmed)
                 val updatedAt = cachedEvent?.updatedAtMillis?.takeIf { it > 0L }
-                val outdated = if (cachedEvent != null && updatedAt != null) {
-                    RosterSyncRules.isRosterOutdated(updatedAt, cachedEvent.startTimeMillis)
-                } else {
-                    false
-                }
+                val outdated = RosterSyncRules.isRosterOutdated(cachedEvent)
                 _uiState.update {
                     it.copy(
                         cachedCount = count,
@@ -97,11 +93,7 @@ class PrepareScannerViewModel(
                 val count = repository.downloadAndCacheBookings(eventId)
                 val cachedEvent = repository.getCachedEvent(eventId)
                 val updatedAt = cachedEvent?.updatedAtMillis?.takeIf { it > 0L }
-                val outdated = if (cachedEvent != null && updatedAt != null) {
-                    RosterSyncRules.isRosterOutdated(updatedAt, cachedEvent.startTimeMillis)
-                } else {
-                    false
-                }
+                val outdated = RosterSyncRules.isRosterOutdated(cachedEvent)
 
                 val scheduled = if (cachedEvent != null && cachedEvent.startTimeMillis > 0L) {
                     schedulePostCutoffSync(eventId, cachedEvent.startTimeMillis)

@@ -191,7 +191,7 @@ fun PrepareScannerContent(
     }
 }
 
-private fun formatRosterTime(millis: Long): String {
+internal fun formatRosterTime(millis: Long): String {
     val formatter = SimpleDateFormat("dd MMM yyyy, h:mm a", Locale.ENGLISH).apply {
         timeZone = TimeZone.getTimeZone("Asia/Kuala_Lumpur")
     }

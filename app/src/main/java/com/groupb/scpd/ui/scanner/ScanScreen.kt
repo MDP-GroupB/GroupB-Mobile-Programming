@@ -30,16 +30,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.groupb.scpd.domain.checkin.ScanResult
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.TimeZone
 
 @Composable
 fun ScanScreen(
     eventId: String,
     onBack: () -> Unit,
-    onRequestManualReview: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val viewModel: ScanViewModel = viewModel(
@@ -53,7 +48,6 @@ fun ScanScreen(
         onCodeInputChanged = viewModel::onCodeInputChanged,
         onVerifyClick = viewModel::verifyPastedCode,
         onRefreshRoster = viewModel::refreshRoster,
-        onRequestManualReview = onRequestManualReview,
         onSyncNow = viewModel::syncNow,
         onBack = onBack,
         modifier = modifier
@@ -67,7 +61,6 @@ fun ScanContent(
     onVerifyClick: () -> Unit,
     onBack: () -> Unit,
     onRefreshRoster: () -> Unit = {},
-    onRequestManualReview: () -> Unit = {},
     onSyncNow: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -102,7 +95,7 @@ fun ScanContent(
                 )
                 if (uiState.lastUpdatedAtMillis != null) {
                     Text(
-                        text = "List updated at: ${formatScanRosterTime(uiState.lastUpdatedAtMillis)}",
+                        text = "List updated at: ${formatRosterTime(uiState.lastUpdatedAtMillis)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -204,8 +197,7 @@ fun ScanContent(
             ScanResultBanner(
                 result = result,
                 isRefreshingRoster = uiState.isRefreshingRoster,
-                onRefreshRoster = onRefreshRoster,
-                onRequestManualReview = onRequestManualReview
+                onRefreshRoster = onRefreshRoster
             )
         }
 
@@ -293,8 +285,7 @@ private fun syncStateBadge(syncState: String): Pair<String, Color> = when (syncS
 private fun ScanResultBanner(
     result: ScanResult,
     isRefreshingRoster: Boolean,
-    onRefreshRoster: () -> Unit,
-    onRequestManualReview: () -> Unit
+    onRefreshRoster: () -> Unit
 ) {
     val (containerColor, title, details) = when (result) {
         is ScanResult.Valid -> Triple(
@@ -352,29 +343,14 @@ private fun ScanResultBanner(
 
             if (result is ScanResult.NotFound) {
                 Spacer(modifier = Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = onRefreshRoster,
-                        enabled = !isRefreshingRoster,
-                        modifier = Modifier.testTag("notFoundRefreshButton")
-                    ) {
-                        Text(if (isRefreshingRoster) "Refreshing..." else "Refresh")
-                    }
-                    Button(
-                        onClick = onRequestManualReview,
-                        modifier = Modifier.testTag("requestManualReviewButton")
-                    ) {
-                        Text("Request manual review")
-                    }
+                OutlinedButton(
+                    onClick = onRefreshRoster,
+                    enabled = !isRefreshingRoster,
+                    modifier = Modifier.testTag("notFoundRefreshButton")
+                ) {
+                    Text(if (isRefreshingRoster) "Refreshing..." else "Refresh")
                 }
             }
         }
     }
-}
-
-private fun formatScanRosterTime(millis: Long): String {
-    val formatter = SimpleDateFormat("dd MMM yyyy, h:mm a", Locale.ENGLISH).apply {
-        timeZone = TimeZone.getTimeZone("Asia/Kuala_Lumpur")
-    }
-    return formatter.format(Date(millis))
 }
