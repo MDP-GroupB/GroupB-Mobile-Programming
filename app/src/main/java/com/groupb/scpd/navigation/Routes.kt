@@ -5,6 +5,8 @@ object Routes {
     const val HOME = "home"                     // Area A: the menu after sign-in. Its buttons depend on the user's role.
     const val SIGN_IN = "sign_in"               // Area A: the sign-in form
     const val STUDENT_HOME = "student_home"     // Area B: Discover events
+    // Area B: My Bookings
+    const val MY_BOOKINGS = "my_bookings"
     const val CLUB_HOME = "club_home"           // Area A: Manage events
     const val PROPOSAL_FORM = "proposal_form"   // Area A: the event proposal form (C1)
     const val EVENT_TEAM = "event_team/{eventId}"   // Area A: manage an event's team (C3)

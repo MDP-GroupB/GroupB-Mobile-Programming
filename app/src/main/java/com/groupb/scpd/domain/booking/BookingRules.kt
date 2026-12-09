@@ -4,7 +4,7 @@ object BookingRules {
 
     private const val CUTOFF_MILLIS = 15 * 60 * 1000L
 
-    // Check if the new event overlaps with existing bookings
+    // Check if a new event overlaps with existing booked events.
     fun hasTimeClash(
         newEvent: Event,
         bookedEvents: List<Event>
@@ -15,7 +15,7 @@ object BookingRules {
         }
     }
 
-    // Booking closes 15 minutes before the event starts
+    // Booking closes 15 minutes before the event starts.
     fun isBookingOpen(
         currentTimeMillis: Long,
         eventStartMillis: Long
@@ -23,4 +23,3 @@ object BookingRules {
         return currentTimeMillis < eventStartMillis - CUTOFF_MILLIS
     }
 }
-

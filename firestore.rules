@@ -93,13 +93,7 @@ service cloud.firestore {
             && after.bookedCount <= before.capacity;
         }
 
-        // In this same write, the count goes down by exactly one.
-        function countGoesDown(eventId) {
-          let before = get(eventPath(eventId)).data;
-          let after = getAfter(eventPath(eventId)).data;
-          return beforeCutoff(before)
-            && after.bookedCount == before.bookedCount - 1;
-        }
+
 
         // A new booking (or booking again after cancelling), exactly as the booking screen saves it.
         // Name and masked ID come from the student's own profile, so nobody can book under another name.
@@ -234,6 +228,206 @@ service cloud.firestore {
       allow list, write: if false;
     }
 
+    // Student booking schedules
+match /bookingSchedules/{uid} {
+
+  allow get: if signedIn() && myUid() == uid;
+
+  allow list, delete: if false;
+
+  function validBookingScheduleUpdate() {
+    let oldEvents = resource.data.confirmedEvents;
+    let newEvents = request.resource.data.confirmedEvents;
+    let added = newEvents[oldEvents.size()];
+
+    let eventPath =
+      /databases/$(database)/documents/events/$(added.eventId);
+
+    let bookingPath =
+      /databases/$(database)/documents/events/$(added.eventId)/bookings/$(uid);
+
+    return signedIn()
+      && myUid() == uid
+      && resource.data.userId == uid
+      && request.resource.data.userId == uid
+
+      // Only the confirmedEvents field may change
+      && request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly(['confirmedEvents'])
+
+      && oldEvents is list
+      && newEvents is list
+      && newEvents.size() == oldEvents.size() + 1
+
+      // Preserve all existing bookings and append one
+      && newEvents == oldEvents.concat([added])
+
+      && added.keys().hasOnly([
+          'eventId',
+          'startTimeMillis',
+          'endTimeMillis'
+      ])
+
+      // The new entry must use the real event times
+      && exists(eventPath)
+      && added.startTimeMillis ==
+          get(eventPath).data.startTime.toMillis()
+      && added.endTimeMillis ==
+          get(eventPath).data.endTime.toMillis()
+
+      // A new booking must be created in this operation
+      && (
+    !exists(bookingPath)
+    || (
+        get(bookingPath).data.userId == uid
+        && get(bookingPath).data.status == 'cancelled'
+    )
+)
+
+      && existsAfter(bookingPath)
+      && getAfter(bookingPath).data.userId == uid
+      && getAfter(bookingPath).data.status == 'confirmed'
+
+      // The event's booking count must increase
+      && getAfter(eventPath).data.bookedCount ==
+          get(eventPath).data.bookedCount + 1;
+  }
+
+function validFirstBookingScheduleCreate() {
+  let events = request.resource.data.get('confirmedEvents', []);
+  let first = events[0];
+
+  let eventPath =
+    /databases/$(database)/documents/events/$(first.eventId);
+
+  let bookingPath =
+    /databases/$(database)/documents/events/$(first.eventId)/bookings/$(uid);
+
+  return signedIn()
+    && myUid() == uid
+
+    // Required document fields
+    && request.resource.data.keys().hasOnly([
+      'userId', 'confirmedEvents'
+    ])
+    && request.resource.data.keys().hasAll([
+      'userId', 'confirmedEvents'
+    ])
+    && request.resource.data.userId == uid
+
+    // A first-time schedule contains exactly one booking
+    && events is list
+    && events.size() == 1
+    && first is map
+    && first.keys().hasOnly([
+      'eventId', 'startTimeMillis', 'endTimeMillis'
+    ])
+    && first.keys().hasAll([
+      'eventId', 'startTimeMillis', 'endTimeMillis'
+    ])
+    && first.eventId is string
+    && first.eventId.size() > 0
+    && first.startTimeMillis is int
+    && first.endTimeMillis is int
+    && first.startTimeMillis < first.endTimeMillis
+
+    // The event must be approved and open
+    && exists(eventPath)
+    && get(eventPath).data.status == 'approved'
+    && beforeCutoff(get(eventPath).data)
+    && get(eventPath).data.bookedCount <
+       get(eventPath).data.capacity
+
+    // Verify actual event times
+    && first.startTimeMillis ==
+       get(eventPath).data.startTime.toMillis()
+    && first.endTimeMillis ==
+       get(eventPath).data.endTime.toMillis()
+
+    // A matching new booking must exist after the write
+    && !exists(bookingPath)
+    && existsAfter(bookingPath)
+    && getAfter(bookingPath).data.userId == uid
+    && getAfter(bookingPath).data.status == 'confirmed'
+    && getAfter(bookingPath).data.eventStart ==
+       get(eventPath).data.startTime
+    && getAfter(bookingPath).data.eventEnd ==
+       get(eventPath).data.endTime
+
+    // The event counter must be updated atomically
+    && getAfter(eventPath).data.bookedCount ==
+       get(eventPath).data.bookedCount + 1;
+}
+function validBookingScheduleCancellation() {
+  let oldEvents = resource.data.confirmedEvents;
+  let newEvents = request.resource.data.confirmedEvents;
+  let removedEvents = oldEvents.removeAll(newEvents);
+  let removed = removedEvents[0];
+
+  let eventPath =
+    /databases/$(database)/documents/events/$(removed.eventId);
+
+  let bookingPath =
+    /databases/$(database)/documents/events/$(removed.eventId)/bookings/$(uid);
+
+  return signedIn()
+    && myUid() == uid
+    && resource.data.userId == uid
+    && request.resource.data.userId == uid
+
+    // Only the schedule entries may change.
+    && request.resource.data.diff(resource.data)
+        .affectedKeys().hasOnly(['confirmedEvents'])
+
+    // Exactly one existing event is removed.
+    && removedEvents.size() == 1
+    && newEvents.size() == oldEvents.size() - 1
+    && newEvents == oldEvents.removeAll([removed])
+
+    && removed is map
+    && removed.keys().hasAll([
+      'eventId', 'startTimeMillis', 'endTimeMillis'
+    ])
+
+    // The event and booking must already exist.
+    && exists(eventPath)
+    && exists(bookingPath)
+    && get(bookingPath).data.userId == uid
+    && get(bookingPath).data.status == 'confirmed'
+
+    // Cancellation must happen before booking cutoff (T-15).
+    && beforeCutoff(get(eventPath).data)
+
+    // The related booking must become cancelled.
+    && getAfter(bookingPath).data.status == 'cancelled'
+    && getAfter(bookingPath).data.cancelledAt == request.time
+
+    // The event counter must decrease atomically.
+    && getAfter(eventPath).data.bookedCount ==
+        get(eventPath).data.bookedCount - 1;
+}
+
+allow create: if validFirstBookingScheduleCreate();
+
+  allow update: if signedIn()
+  && resource.data.confirmedEvents is list
+  && request.resource.data.confirmedEvents is list
+  && (
+    (
+      request.resource.data.confirmedEvents.size() ==
+        resource.data.confirmedEvents.size() + 1
+      && validBookingScheduleUpdate()
+    )
+    ||
+    (
+      request.resource.data.confirmedEvents.size() + 1 ==
+        resource.data.confirmedEvents.size()
+      && validBookingScheduleCancellation()
+    )
+  );
+
+}
+
     // ================= directory (student list for finding team members) =================
     // Managers look up ONE student by exact email; nobody can list them all.
 
@@ -280,22 +474,97 @@ service cloud.firestore {
         && !changedKeys().hasAny(['clubId', 'createdBy', 'createdAt', 'bookedCount',
              'points', 'reviewNote', 'decidedBy', 'decidedAt']);
 
-      // Booking counter (S3 to S6): +1 only together with this student's new booking, -1 only
-      // together with this student cancelling. Never above capacity, only before the T-15 cut-off.
+      function validAtomicBookingCounterIncrease() {
+      let bookingPath =
+        /databases/$(database)/documents/events/$(eventId)/bookings/$(request.auth.uid);
 
-      allow update: if signedIn()
+      let schedulePath =
+        /databases/$(database)/documents/bookingSchedules/$(request.auth.uid);
+
+      return signedIn()
         && resource.data.status == 'approved'
         && beforeCutoff(resource.data)
+
+        // Only bookedCount can change
         && changedKeys().hasOnly(['bookedCount'])
-        && request.resource.data.bookedCount >= 0
-        && request.resource.data.bookedCount <= resource.data.capacity
-        && ((request.resource.data.bookedCount == resource.data.bookedCount + 1
-             && getAfter(myBookingPath(eventId)).data.status == 'confirmed'
-             && (!exists(myBookingPath(eventId)) || get(myBookingPath(eventId)).data.status == 'cancelled'))
-          || (request.resource.data.bookedCount == resource.data.bookedCount - 1
-             && exists(myBookingPath(eventId))
-             && get(myBookingPath(eventId)).data.status == 'confirmed'
-             && getAfter(myBookingPath(eventId)).data.status == 'cancelled'));
+        && resource.data.bookedCount >= 0
+        && request.resource.data.bookedCount ==
+           resource.data.bookedCount + 1
+        && request.resource.data.bookedCount <=
+           resource.data.capacity
+
+        // Booking must be newly created in this atomic write
+        && (
+    !exists(bookingPath)
+    || (
+        get(bookingPath).data.userId == request.auth.uid
+        && get(bookingPath).data.status == 'cancelled'
+    )
+)
+
+        && existsAfter(bookingPath)
+        && getAfter(bookingPath).data.userId == request.auth.uid
+        && getAfter(bookingPath).data.status == 'confirmed'
+        && getAfter(bookingPath).data.eventStart ==
+           resource.data.startTime
+        && getAfter(bookingPath).data.eventEnd ==
+           resource.data.endTime
+
+        // Booking schedule must be updated in the same write
+        && existsAfter(schedulePath)
+        && getAfter(schedulePath).data.userId == request.auth.uid
+        && getAfter(schedulePath).data.confirmedEvents.hasAny([{
+          'eventId': eventId,
+          'startTimeMillis': resource.data.startTime.toMillis(),
+          'endTimeMillis': resource.data.endTime.toMillis()
+        }])
+        && getAfter(schedulePath).data.confirmedEvents.size() ==
+           (exists(schedulePath)
+             ? get(schedulePath).data.confirmedEvents.size() + 1
+             : 1);
+    }
+
+function validAtomicBookingCounterDecrease() {
+  let bookingPath =
+    /databases/$(database)/documents/events/$(eventId)/bookings/$(request.auth.uid);
+
+  let schedulePath =
+    /databases/$(database)/documents/bookingSchedules/$(request.auth.uid);
+
+  let entry = {
+    'eventId': eventId,
+    'startTimeMillis': resource.data.startTime.toMillis(),
+    'endTimeMillis': resource.data.endTime.toMillis()
+  };
+
+  return signedIn()
+    && resource.data.status == 'approved'
+    && beforeCutoff(resource.data)
+
+    // Only bookedCount may change.
+    && changedKeys().hasOnly(['bookedCount'])
+    && resource.data.bookedCount > 0
+    && request.resource.data.bookedCount ==
+       resource.data.bookedCount - 1
+
+    // The student's confirmed booking must be cancelled.
+    && exists(bookingPath)
+    && get(bookingPath).data.userId == request.auth.uid
+    && get(bookingPath).data.status == 'confirmed'
+    && getAfter(bookingPath).data.status == 'cancelled'
+    && getAfter(bookingPath).data.cancelledAt == request.time
+
+    // The same booking must be removed from the schedule.
+    && exists(schedulePath)
+    && get(schedulePath).data.userId == request.auth.uid
+    && get(schedulePath).data.confirmedEvents.hasAny([entry])
+    && getAfter(schedulePath).data.confirmedEvents.size() ==
+       get(schedulePath).data.confirmedEvents.size() - 1
+    && !getAfter(schedulePath).data.confirmedEvents.hasAny([entry]);
+}
+
+   allow update: if validAtomicBookingCounterIncrease()
+                 || validAtomicBookingCounterDecrease();
 
       // A manager may delete only their own club's drafts.
 
@@ -311,22 +580,103 @@ service cloud.firestore {
 
       match /bookings/{uid} {
         allow read: if signedIn() && (myUid() == uid || canScanEvent(eventId));
+       allow create: if signedIn()
+    && myUid() == uid
+    && validNewBooking(eventId, uid)
+    && countGoesUp(eventId);
 
-        // Book (S3, S4): a first booking, with the count going up in the same transaction.
-        allow create: if signedIn() && myUid() == uid
-          && validNewBooking(eventId, uid) && countGoesUp(eventId);
-        allow update: if signedIn() && myUid() == uid && (
 
-          // Book again after cancelling
-          (resource.data.status == 'cancelled' && validNewBooking(eventId, uid) && countGoesUp(eventId))
+function validAtomicBookingCancellation() {
+  let eventPath =
+    /databases/$(database)/documents/events/$(eventId);
 
-          // Cancel (S6): only status and cancelledAt change, and the count goes down with it.
-          || (resource.data.status == 'confirmed'
-              && request.resource.data.status == 'cancelled'
-              && changedKeys().hasOnly(['status', 'cancelledAt'])
-              && request.resource.data.cancelledAt == request.time
-              && countGoesDown(eventId))
-        );
+  let schedulePath =
+    /databases/$(database)/documents/bookingSchedules/$(uid);
+
+  let entry = {
+    'eventId': eventId,
+    'startTimeMillis': resource.data.eventStart.toMillis(),
+    'endTimeMillis': resource.data.eventEnd.toMillis()
+  };
+
+  return signedIn()
+    && myUid() == uid
+    && resource.data.userId == uid
+    && resource.data.status == 'confirmed'
+    && request.resource.data.status == 'cancelled'
+    && request.resource.data.cancelledAt == request.time
+
+    // Only cancellation fields may change.
+    && request.resource.data.diff(resource.data)
+        .affectedKeys().hasOnly(['status', 'cancelledAt'])
+
+    // Check event and cancellation deadline.
+    && exists(eventPath)
+    && get(eventPath).data.status == 'approved'
+    && beforeCutoff(get(eventPath).data)
+
+    // Event counter must decrease in the same transaction.
+    && get(eventPath).data.bookedCount > 0
+    && getAfter(eventPath).data.bookedCount ==
+       get(eventPath).data.bookedCount - 1
+
+    // Remove the booking from the student's schedule.
+    && exists(schedulePath)
+    && get(schedulePath).data.userId == uid
+    && get(schedulePath).data.confirmedEvents.hasAny([entry])
+    && getAfter(schedulePath).data.confirmedEvents.size() ==
+       get(schedulePath).data.confirmedEvents.size() - 1
+    && !getAfter(schedulePath).data.confirmedEvents.hasAny([entry]);
+}
+
+function validAtomicBookingRebooking() {
+  let eventPath =
+    /databases/$(database)/documents/events/$(eventId);
+
+  let schedulePath =
+    /databases/$(database)/documents/bookingSchedules/$(uid);
+
+  let entry = {
+    'eventId': eventId,
+    'startTimeMillis': request.resource.data.eventStart.toMillis(),
+    'endTimeMillis': request.resource.data.eventEnd.toMillis()
+  };
+
+  let event = get(eventPath).data;
+
+  return signedIn()
+    && myUid() == uid
+    && resource.data.userId == uid
+    && resource.data.status == 'cancelled'
+    && validNewBooking(eventId, uid)
+
+
+   // Event must remain eligible.
+    && event.status == 'approved'
+    && beforeCutoff(event)
+    && event.bookedCount >= 0
+    && event.bookedCount < event.capacity
+
+    // Capacity must increase atomically.
+    && getAfter(eventPath).data.bookedCount ==
+       event.bookedCount + 1
+
+    // The student's schedule must gain this event.
+    && exists(schedulePath)
+    && get(schedulePath).data.userId == uid
+    && !get(schedulePath).data.confirmedEvents.hasAny([entry])
+    && getAfter(schedulePath).data.userId == uid
+    && getAfter(schedulePath).data.confirmedEvents.size() ==
+       get(schedulePath).data.confirmedEvents.size() + 1
+    && getAfter(schedulePath).data.confirmedEvents.hasAll(
+       get(schedulePath).data.confirmedEvents
+    )
+    && getAfter(schedulePath).data.confirmedEvents.hasAny([entry]);
+}
+
+allow update: if validAtomicBookingCancellation()
+     || validAtomicBookingRebooking();
+allow delete: if false;
       }
 
       // Team (C3): only people who can scan this event may see the team.
@@ -410,13 +760,6 @@ service cloud.firestore {
     // Home asks "am I on any event team?": each user may read only their OWN team entries.
     match /{path=**}/team/{memberEmail} {
        allow read: if signedIn() && resource.data.email == myEmail();
-    }
-
-    // ================= bookingSchedules (Area B: clash check) =================
-    // Each student's own list of booked times, used by the app's clash check (S5).
-    match /bookingSchedules/{uid} {
-      allow read: if signedIn() && myUid() == uid;
-      allow create, update: if signedIn() && myUid() == uid && request.resource.data.userId == uid;
     }
 
     // ================= pointReversals (A3) =================

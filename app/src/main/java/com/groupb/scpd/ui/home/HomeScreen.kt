@@ -25,6 +25,7 @@ fun HomeScreen(
     canScan: Boolean,      // event manager, president/VP or invited team member
     canReview: Boolean,    // event manager, president/VP or team member with Can review
     onDiscover: () -> Unit,
+    onMyBookings: () -> Unit,
     onPass: () -> Unit,
     onPoints: () -> Unit = {},
     onReviewer: () -> Unit = {},
@@ -43,6 +44,14 @@ fun HomeScreen(
             Text("Admin tasks are done in the Firebase console.")
         } else {
             Text("Student ID ${profile.maskedId}")
+
+            Button(
+                onClick = onMyBookings,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("My bookings")
+            }
+
             Button(onClick = onDiscover, modifier = Modifier.fillMaxWidth()) { Text("Discover events") }
             Button(onClick = onPass, modifier = Modifier.fillMaxWidth()) { Text("My pass") }
             Button(onClick = onPoints, modifier = Modifier.fillMaxWidth()) { Text("My SCPD points") }

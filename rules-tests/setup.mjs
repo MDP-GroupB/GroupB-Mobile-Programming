@@ -69,6 +69,14 @@ export async function seed(env, { startInMinutes = 5 } = {}) {
     // Its team: committee@ can scan; reviewer@ can scan and review.
     await put(`events/${EVENT}/team/committee@example.com`, { email: 'committee@example.com', name: 'Committee Member', maskedId: '203***44', canScan: true, canReview: false, addedBy: 'manager' });
     await put(`events/${EVENT}/team/reviewer@example.com`, { email: 'reviewer@example.com', name: 'Club Reviewer', maskedId: '203***55', canScan: true, canReview: true, addedBy: 'manager' });
+    await put('bookingSchedules/student1', {
+  userId: 'student1',
+  confirmedEvents: [{
+    eventId: EVENT,
+    startTimeMillis: startMillis,
+    endTimeMillis: startMillis + 2 * 60 * 60_000
+  }]
+});
 
     // student1 has a confirmed booking with real hashes (from TEST_SEED); student2 has none.
     await put(`events/${EVENT}/bookings/student1`, {

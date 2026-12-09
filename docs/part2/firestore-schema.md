@@ -27,6 +27,7 @@ Top-level collections
 │   ├── attendance/{uid}      one attendance record per booking
 │   ├── waitlist/{uid}        nice-to-have
 │   └── revisions/{autoId}    nice-to-have
+├── bookingSchedules/{uid}    student's confirmed event schedule
 └── pointReversals/{autoId}   added by Admin
 ```
 
@@ -164,6 +165,30 @@ The booking ID is the student's `uid`, so a student has at most one booking per 
 - A student reads their own bookings with a collection-group query on `bookings` where `userId` == uid.
 - Team members of the event can read its whole booking list (Area D's Prepare scanner).
 
+## bookingSchedules/{uid}
+
+Area B uses this top-level collection to maintain each student's confirmed booking schedule and prevent overlapping event bookings.
+
+The document ID is the student's Firebase Authentication uid. Each student has one schedule document, created when they make their first successful booking.
+
+| Field | Type | Written by | Notes |
+| --- | --- | --- | --- |
+| userId | string (uid) | Student | Must match the signed-in user and document ID |
+| confirmedEvents | array of maps | Booking transaction | Contains only active confirmed bookings |
+| confirmedEvents[].eventId | string | Booking transaction | ID of the booked event |
+| confirmedEvents[].startTimeMillis | long | Booking transaction | Event start time in Unix milliseconds |
+| confirmedEvents[].endTimeMillis | long | Booking transaction | Event end time in Unix milliseconds |
+
+**Write permissions and behaviour:**
+
+- Students can read only their own schedule. Listing all schedules is prohibited.
+- Students can create or update only their own schedule through Firestore Security Rules.
+- The Booking Repository writes the schedule together with the booking document and the event's bookedCount in one atomic Firestore transaction.
+- When booking an event, the transaction adds a confirmed event entry after checking for overlapping times.
+- When cancelling a booking, the transaction removes the corresponding event entry and decreases bookedCount.
+- The schedule document cannot be deleted by students.
+- Firestore Security Rules validate related booking and counter changes. The application performs the cross-event time-clash check.
+
 ## events/{eventId}/attendance
 
 The record ID is the student's `uid` (the same as the booking ID), and records can only be created, never overwritten. A replayed or second scan therefore fails, and the scanner shows it as a duplicate. Scanned passes and manual requests share this collection, told apart by `method`.
@@ -199,15 +224,6 @@ A scan that breaks a rule (wrong hash, outside the window, no permission) is ref
 Only reviewers (see team) can change a `needs_review` record, and only `status` (to `verified` or `rejected`), `rejectReason`, `reviewedBy` and `reviewedAt` (server time).
 
 The student's Pending state (S10) is shown by the app while a record is still in the scanner's upload queue, so it is never stored.
-
-## bookingSchedules/{uid}
-
-Each student's own list of booked event times, kept by the booking screen for the clash check (S5). Only the student reads or writes it.
-
-| Field | Type | Notes |
-| --- | --- | --- |
-| userId | string (uid) | Equals the document ID |
-| confirmedEvents | array of maps | eventId, startTimeMillis, endTimeMillis |
 
 ## Points
 

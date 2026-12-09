@@ -1,10 +1,15 @@
 package com.groupb.scpd.navigation
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
@@ -14,7 +19,13 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.groupb.scpd.ScpdApp
+import com.groupb.scpd.domain.booking.Event
+import com.groupb.scpd.ui.booking.BookingViewModel
 import com.groupb.scpd.ui.booking.DiscoverScreen
+import com.groupb.scpd.ui.booking.DiscoverViewModel
+import com.groupb.scpd.ui.booking.EventDetailsScreen
+import com.groupb.scpd.ui.booking.MyBookingsScreen
+import com.groupb.scpd.ui.booking.MyBookingsViewModel
 import com.groupb.scpd.ui.home.HomeScreen
 import com.groupb.scpd.ui.home.HomeViewModel
 import com.groupb.scpd.ui.pass.PassScreen
@@ -32,16 +43,17 @@ import com.groupb.scpd.ui.team.EventTeamRoute
 fun AppNavHost(
     navController: NavHostController = rememberNavController()
 ) {
-    val context = LocalContext.current
-    val appContainer = remember(context) {
-        (context.applicationContext as ScpdApp).container
-    }
-
     val signInViewModel: SignInViewModel =
         viewModel(factory = SignInViewModel.Factory)
 
     val signInState by signInViewModel.state.collectAsStateWithLifecycle()
     val profile = signInState.profile
+
+    val app = LocalContext.current.applicationContext as ScpdApp
+
+    val bookingRepository = remember(app) {
+        app.container.bookingRepository
+    }
 
     fun goToSignIn() {
         navController.navigate(Routes.SIGN_IN) {
@@ -84,21 +96,36 @@ fun AppNavHost(
                     goToSignIn()
                 }
             } else {
+
                 // Which committee tools this user may open (Area A, R6): checked once per sign-in.
                 val homeViewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory)
                 val homeState by homeViewModel.state.collectAsStateWithLifecycle()
                 LaunchedEffect(profile) { homeViewModel.start(profile) }
 
+
                 HomeScreen(
                     profile = profile,
                     canScan = homeState.canScan,
                     canReview = homeState.canReview,
+
                     onDiscover = {
                         navController.navigate(Routes.STUDENT_HOME)
                     },
+
+                    onMyBookings = {
+                        navController.navigate(Routes.MY_BOOKINGS)
+                    },
+
                     onPass = {
                         navController.navigate(Routes.PASS)
                     },
+                    onPoints = {
+                        navController.navigate(Routes.POINTS)
+                    },
+                    onReviewer = {
+                        navController.navigate(Routes.REVIEWER)
+                    },
+
                     onManageEvents = {
                         navController.navigate(Routes.CLUB_HOME)
                     },
@@ -107,19 +134,113 @@ fun AppNavHost(
                     },
                     onSignOut = {
                         signInViewModel.signOut()
-                    },
-                    onPoints = {
-                        navController.navigate(Routes.POINTS)
-                    },
-                    onReviewer = {
-                        navController.navigate(Routes.REVIEWER)
-                    },
+                    }
                 )
             }
         }
 
+        composable(Routes.MY_BOOKINGS) {
+            val myBookingsViewModel: MyBookingsViewModel = viewModel(
+                factory = object : ViewModelProvider.Factory {
+                    @Suppress("UNCHECKED_CAST")
+                    override fun <T : ViewModel> create(
+                        modelClass: Class<T>
+                    ): T {
+                        return MyBookingsViewModel(bookingRepository) as T
+                    }
+                }
+            )
+
+            MyBookingsScreen(
+                viewModel = myBookingsViewModel,
+                onBack = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+
         composable(Routes.STUDENT_HOME) {
-            DiscoverScreen()
+            var selectedEvent by remember {
+                mutableStateOf<Event?>(null)
+            }
+
+            val bookingViewModel: BookingViewModel = viewModel(
+                factory = object : ViewModelProvider.Factory {
+                    @Suppress("UNCHECKED_CAST")
+                    override fun <T : ViewModel> create(
+                        modelClass: Class<T>
+                    ): T {
+                        return BookingViewModel(bookingRepository) as T
+                    }
+                }
+            )
+
+            val bookingState by bookingViewModel.state.collectAsStateWithLifecycle()
+
+            BackHandler(enabled = selectedEvent != null) {
+                if (!bookingState.isBooking) {
+                    selectedEvent = null
+                    bookingViewModel.clearMessage()
+                }
+            }
+
+
+            val event = selectedEvent
+
+            if (event == null) {
+                val discoverViewModel: DiscoverViewModel = viewModel(
+                    factory = object : ViewModelProvider.Factory {
+                        @Suppress("UNCHECKED_CAST")
+                        override fun <T : ViewModel> create(
+                            modelClass: Class<T>
+                        ): T {
+                            return DiscoverViewModel(bookingRepository) as T
+                        }
+                    }
+                )
+
+                DiscoverScreen(
+                    viewModel = discoverViewModel,
+                    onEventClick = {
+                        selectedEvent = it
+                        bookingViewModel.clearMessage()
+                    }
+                )
+            }
+
+           else {
+                EventDetailsScreen(
+                    event = event,
+
+                    onBack = {
+                        if (!bookingState.isBooking) {
+                            selectedEvent = null
+                            bookingViewModel.clearMessage()
+                        }
+                    },
+
+
+
+                    onBook = {
+                        val currentProfile = profile
+
+                        if (currentProfile != null) {
+                            bookingViewModel.bookEvent(
+                                eventId = event.id,
+                                studentName = currentProfile.name,
+                                maskedId = currentProfile.maskedId
+                            )
+                        } else {
+                            goToSignIn()
+                        }
+                    },
+
+                    bookingReady = true,
+                    isBooking = bookingState.isBooking,
+                    bookingMessage = bookingState.bookingMessage
+                )
+            }
         }
 
         // Area A: Manage events (C2). Lists the club's proposals; opens the form for new or editable ones.
@@ -185,17 +306,16 @@ fun AppNavHost(
                 onBack = { navController.popBackStack() }
             )
         }
-
         composable(Routes.PASS) {
-            PassScreen(appContainer = appContainer)
+            PassScreen(appContainer = app.container)
         }
 
         composable(Routes.POINTS) {
-            PointsAndStatusScreen(appContainer = appContainer)
+            PointsAndStatusScreen(appContainer = app.container)
         }
 
         composable(Routes.REVIEWER) {
-            ReviewerScreen(appContainer = appContainer)
+            ReviewerScreen(appContainer = app.container)
         }
     }
 }

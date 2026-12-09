@@ -21,11 +21,20 @@ import com.groupb.scpd.data.scanner.ScannerRepository
 import com.groupb.scpd.data.team.FirestoreTeamRepository
 import com.groupb.scpd.data.team.TeamRepository
 import java.io.File
+import com.groupb.scpd.data.booking.BookingRepository
+import com.groupb.scpd.data.booking.FirebaseBookingRepository
+
 
 /** Creates every repository once. Each area adds its own line here. Uses the application context only. */
 class AppContainer(context: Context) {
     private val appContext: Context = context.applicationContext   // never an Activity (Storage lecture)
     val authRepository: AuthRepository by lazy { FirebaseAuthRepository() }
+    // Area B: Booking
+    val bookingRepository: BookingRepository by lazy {
+        FirebaseBookingRepository(
+            seedStore = seedStore
+        )
+    }
 
     /** Area A: autosaved proposal forms, kept in the app's private file folder. */
     val proposalDraftStore by lazy {
