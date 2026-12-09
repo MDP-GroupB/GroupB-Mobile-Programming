@@ -253,8 +253,9 @@ fun AppNavHost(
                                                 "Booking confirmed."
                                             },
                                             onFailure = {
-                                                "Booking failed: ${it.message ?: "Unknown error"}"
+                                                "Can't complete booking. Please try again."
                                             }
+
                                         )
                                     } catch (e: CancellationException) {
                                         throw e
