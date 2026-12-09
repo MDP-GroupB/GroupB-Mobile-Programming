@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.groupb.scpd.ScpdApp
 import com.groupb.scpd.data.scanner.ScannerRepository
+import com.groupb.scpd.domain.checkin.RosterSyncRules
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,13 +20,18 @@ import java.io.IOException
 data class PrepareScannerUiState(
     val eventIdInput: String = "",
     val cachedCount: Int = 0,
+    val lastUpdatedAtMillis: Long? = null,
+    val isOutdated: Boolean = false,
+    val postCutoffSyncScheduled: Boolean = false,
     val isLoading: Boolean = false,
     val statusMessage: String? = null,
     val errorMessage: String? = null
 )
 
 class PrepareScannerViewModel(
-    private val repository: ScannerRepository
+    private val repository: ScannerRepository,
+    private val schedulePostCutoffSync: (String, Long) -> Unit = { _, _ -> },
+    private val clockMillis: () -> Long = { System.currentTimeMillis() }
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PrepareScannerUiState())
@@ -38,20 +44,40 @@ class PrepareScannerViewModel(
             it.copy(
                 eventIdInput = newEventId,
                 statusMessage = null,
-                errorMessage = null
+                errorMessage = null,
+                postCutoffSyncScheduled = false
             )
         }
 
         observeCountJob?.cancel()
         val trimmed = newEventId.trim()
         if (trimmed.isEmpty()) {
-            _uiState.update { it.copy(cachedCount = 0) }
+            _uiState.update {
+                it.copy(
+                    cachedCount = 0,
+                    lastUpdatedAtMillis = null,
+                    isOutdated = false
+                )
+            }
             return
         }
 
         observeCountJob = viewModelScope.launch {
             repository.observeCachedBookingCount(trimmed).collect { count ->
-                _uiState.update { it.copy(cachedCount = count) }
+                val cachedEvent = repository.getCachedEvent(trimmed)
+                val updatedAt = cachedEvent?.updatedAtMillis?.takeIf { it > 0L }
+                val outdated = if (cachedEvent != null && updatedAt != null) {
+                    RosterSyncRules.isRosterOutdated(updatedAt, cachedEvent.startTimeMillis)
+                } else {
+                    false
+                }
+                _uiState.update {
+                    it.copy(
+                        cachedCount = count,
+                        lastUpdatedAtMillis = updatedAt,
+                        isOutdated = outdated
+                    )
+                }
             }
         }
     }
@@ -69,10 +95,31 @@ class PrepareScannerViewModel(
             }
             try {
                 val count = repository.downloadAndCacheBookings(eventId)
+                val cachedEvent = repository.getCachedEvent(eventId)
+                val updatedAt = cachedEvent?.updatedAtMillis?.takeIf { it > 0L }
+                val outdated = if (cachedEvent != null && updatedAt != null) {
+                    RosterSyncRules.isRosterOutdated(updatedAt, cachedEvent.startTimeMillis)
+                } else {
+                    false
+                }
+
+                val scheduled = if (cachedEvent != null && cachedEvent.startTimeMillis > 0L) {
+                    schedulePostCutoffSync(eventId, cachedEvent.startTimeMillis)
+                    RosterSyncRules.postCutoffSyncDelayMillis(
+                        cachedEvent.startTimeMillis,
+                        clockMillis()
+                    ) != null
+                } else {
+                    false
+                }
+
                 _uiState.update {
                     it.copy(
                         isLoading = false,
                         cachedCount = count,
+                        lastUpdatedAtMillis = updatedAt,
+                        isOutdated = outdated,
+                        postCutoffSyncScheduled = scheduled,
                         statusMessage = "Ready for offline scanning: $count confirmed booking(s) cached."
                     )
                 }
@@ -97,7 +144,10 @@ class PrepareScannerViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as ScpdApp
-                PrepareScannerViewModel(app.container.scannerRepository)
+                PrepareScannerViewModel(
+                    repository = app.container.scannerRepository,
+                    schedulePostCutoffSync = app.container.schedulePostCutoffSync
+                )
             }
         }
     }
