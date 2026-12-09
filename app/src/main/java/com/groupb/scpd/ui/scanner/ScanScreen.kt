@@ -47,6 +47,7 @@ fun ScanScreen(
         uiState = uiState,
         onCodeInputChanged = viewModel::onCodeInputChanged,
         onVerifyClick = viewModel::verifyPastedCode,
+        onRefreshRoster = viewModel::refreshRoster,
         onSyncNow = viewModel::syncNow,
         onBack = onBack,
         modifier = modifier
@@ -59,6 +60,7 @@ fun ScanContent(
     onCodeInputChanged: (String) -> Unit,
     onVerifyClick: () -> Unit,
     onBack: () -> Unit,
+    onRefreshRoster: () -> Unit = {},
     onSyncNow: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -74,7 +76,7 @@ fun ScanContent(
             .fillMaxSize()
             .safeDrawingPadding()
             .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -91,10 +93,67 @@ fun ScanContent(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (uiState.lastUpdatedAtMillis != null) {
+                    Text(
+                        text = "List updated at: ${formatRosterTime(uiState.lastUpdatedAtMillis)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
-            OutlinedButton(onClick = onBack) {
-                Text("Back")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = onRefreshRoster,
+                    enabled = !uiState.isRefreshingRoster
+                ) {
+                    Text(if (uiState.isRefreshingRoster) "Refreshing..." else "Refresh")
+                }
+                OutlinedButton(onClick = onBack) {
+                    Text("Back")
+                }
             }
+        }
+
+        if (uiState.isRosterOutdated) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF4D6)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("scanOutdatedListWarning")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Outdated list",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            text = "Downloaded before T-15 cut-off. Refresh for latest bookings.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onRefreshRoster,
+                        enabled = !uiState.isRefreshingRoster
+                    ) {
+                        Text("Refresh")
+                    }
+                }
+            }
+        }
+
+        if (uiState.rosterStatusMessage != null) {
+            Text(
+                text = uiState.rosterStatusMessage,
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.bodySmall
+            )
         }
 
         OutlinedTextField(
@@ -135,7 +194,11 @@ fun ScanContent(
         }
 
         uiState.lastResult?.let { result ->
-            ScanResultBanner(result = result)
+            ScanResultBanner(
+                result = result,
+                isRefreshingRoster = uiState.isRefreshingRoster,
+                onRefreshRoster = onRefreshRoster
+            )
         }
 
         Spacer(modifier = Modifier.height(4.dp))
@@ -219,7 +282,11 @@ private fun syncStateBadge(syncState: String): Pair<String, Color> = when (syncS
 }
 
 @Composable
-private fun ScanResultBanner(result: ScanResult) {
+private fun ScanResultBanner(
+    result: ScanResult,
+    isRefreshingRoster: Boolean,
+    onRefreshRoster: () -> Unit
+) {
     val (containerColor, title, details) = when (result) {
         is ScanResult.Valid -> Triple(
             Color(0xFFDFF5E1),
@@ -273,6 +340,17 @@ private fun ScanResultBanner(result: ScanResult) {
             Text(text = title, style = MaterialTheme.typography.titleMedium)
             Spacer(modifier = Modifier.height(4.dp))
             Text(text = details, style = MaterialTheme.typography.bodyMedium)
+
+            if (result is ScanResult.NotFound) {
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = onRefreshRoster,
+                    enabled = !isRefreshingRoster,
+                    modifier = Modifier.testTag("notFoundRefreshButton")
+                ) {
+                    Text(if (isRefreshingRoster) "Refreshing..." else "Refresh")
+                }
+            }
         }
     }
 }

@@ -9,8 +9,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
@@ -18,6 +20,7 @@ import java.io.IOException
 private class FakeScannerRepository : ScannerRepository {
     var shouldFail = false
     var bookingsToReturn = 5
+    var cachedEventToReturn: CachedEvent? = null
     private val counts = mutableMapOf<String, MutableStateFlow<Int>>()
 
     override suspend fun downloadAndCacheBookings(eventId: String): Int {
@@ -30,7 +33,7 @@ private class FakeScannerRepository : ScannerRepository {
         return counts.getOrPut(eventId) { MutableStateFlow(0) }
     }
 
-    override suspend fun getCachedEvent(eventId: String): CachedEvent? = null
+    override suspend fun getCachedEvent(eventId: String): CachedEvent? = cachedEventToReturn
     override suspend fun getCachedBookings(eventId: String): List<CachedBookingForCheck> = emptyList()
     override suspend fun getRecordedUserIds(eventId: String): Set<String> = emptySet()
     override suspend fun savePendingAttendance(record: PendingAttendance): Boolean = true
@@ -80,5 +83,66 @@ class PrepareScannerViewModelTest {
         viewModel.prepareScanner()
 
         assertNotNull(viewModel.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun `prepareScanner before cutoff marks list outdated and schedules post-cutoff sync`() = runTest {
+        val eventStart = 1_800_000_000_000L
+        val beforeCutoff = eventStart - 30 * 60_000L // T-30 min
+        val fakeRepo = FakeScannerRepository().apply {
+            bookingsToReturn = 8
+            cachedEventToReturn = CachedEvent(
+                eventId = "evt_001",
+                title = "AI Workshop",
+                startTimeMillis = eventStart,
+                endTimeMillis = eventStart + 3_600_000L,
+                points = 2,
+                updatedAtMillis = beforeCutoff
+            )
+        }
+        var scheduledFor: Pair<String, Long>? = null
+        val viewModel = PrepareScannerViewModel(
+            repository = fakeRepo,
+            schedulePostCutoffSync = { id, start -> scheduledFor = id to start },
+            clockMillis = { beforeCutoff }
+        )
+
+        viewModel.onEventIdChanged("evt_001")
+        viewModel.prepareScanner()
+
+        val state = viewModel.uiState.value
+        assertEquals(beforeCutoff, state.lastUpdatedAtMillis)
+        assertTrue(state.isOutdated)
+        assertTrue(state.postCutoffSyncScheduled)
+        assertEquals("evt_001" to eventStart, scheduledFor)
+    }
+
+    @Test
+    fun `prepareScanner after cutoff marks list up-to-date and does not report scheduled sync`() = runTest {
+        val eventStart = 1_800_000_000_000L
+        val afterCutoff = eventStart - 10 * 60_000L // T-10 min
+        val fakeRepo = FakeScannerRepository().apply {
+            bookingsToReturn = 8
+            cachedEventToReturn = CachedEvent(
+                eventId = "evt_001",
+                title = "AI Workshop",
+                startTimeMillis = eventStart,
+                endTimeMillis = eventStart + 3_600_000L,
+                points = 2,
+                updatedAtMillis = afterCutoff
+            )
+        }
+        val viewModel = PrepareScannerViewModel(
+            repository = fakeRepo,
+            clockMillis = { afterCutoff }
+        )
+
+        viewModel.onEventIdChanged("evt_001")
+        viewModel.prepareScanner()
+
+        val state = viewModel.uiState.value
+        assertEquals(afterCutoff, state.lastUpdatedAtMillis)
+        assertFalse(state.isOutdated)
+        assertFalse(state.postCutoffSyncScheduled)
     }
 }
