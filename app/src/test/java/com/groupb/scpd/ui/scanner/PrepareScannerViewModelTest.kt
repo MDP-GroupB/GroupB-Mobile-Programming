@@ -16,12 +16,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
+import com.groupb.scpd.domain.checkin.ScannerEventPreview
 
 private class FakeScannerRepository : ScannerRepository {
     var shouldFail = false
     var bookingsToReturn = 5
     var cachedEventToReturn: CachedEvent? = null
     private val counts = mutableMapOf<String, MutableStateFlow<Int>>()
+
+    override suspend fun lookupEvent(eventId: String): ScannerEventPreview? = null
 
     override suspend fun downloadAndCacheBookings(eventId: String): Int {
         if (shouldFail) throw IOException("No network connection")
@@ -145,4 +148,6 @@ class PrepareScannerViewModelTest {
         assertFalse(state.isOutdated)
         assertFalse(state.postCutoffSyncScheduled)
     }
+
+
 }

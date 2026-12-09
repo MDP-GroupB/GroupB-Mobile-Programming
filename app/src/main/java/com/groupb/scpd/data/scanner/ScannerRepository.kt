@@ -6,14 +6,16 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Source
 import com.groupb.scpd.data.local.CachedBookingEntity
 import com.groupb.scpd.data.local.CachedEventEntity
 import com.groupb.scpd.data.local.PendingAttendanceEntity
 import com.groupb.scpd.data.local.ScannerDao
 import com.groupb.scpd.domain.checkin.CachedBookingForCheck
 import com.groupb.scpd.domain.checkin.CachedEvent
-import com.groupb.scpd.domain.checkin.PendingAttendance
 import com.groupb.scpd.domain.checkin.CheckInWindow
+import com.groupb.scpd.domain.checkin.PendingAttendance
+import com.groupb.scpd.domain.checkin.ScannerEventPreview
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
@@ -21,6 +23,9 @@ import java.io.IOException
 import java.util.Date
 
 interface ScannerRepository {
+    /** Looks up basic event info (name, club, date/time) so the scanner can confirm the right event. */
+    suspend fun lookupEvent(eventId: String): ScannerEventPreview?
+
     /** Downloads event metadata and confirmed bookings for [eventId] from Firestore into Room. */
     suspend fun downloadAndCacheBookings(eventId: String): Int
 
@@ -46,6 +51,40 @@ class FirestoreScannerRepository(
     private val scannerDao: ScannerDao,
     private val auth: FirebaseAuth = FirebaseAuth.getInstance()
 ) : ScannerRepository {
+
+    override suspend fun lookupEvent(eventId: String): ScannerEventPreview? {
+        val trimmedId = eventId.trim()
+        require(trimmedId.isNotEmpty()) { "Event ID cannot be empty" }
+
+        val eventDoc = try {
+            firestore.collection("events")
+                .document(trimmedId)
+                .get(Source.SERVER)
+                .await()
+        } catch (e: FirebaseNetworkException) {
+            throw IOException("No connection", e)
+        } catch (e: FirebaseFirestoreException) {
+            when (e.code) {
+                FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+                    throw SecurityException("Permission denied", e)
+
+                FirebaseFirestoreException.Code.UNAVAILABLE ->
+                    throw IOException("No connection", e)
+
+                else -> throw e
+            }
+        }
+
+        if (!eventDoc.exists()) return null
+
+        return ScannerEventPreview(
+            eventId = trimmedId,
+            title = eventDoc.getString("title")?.ifBlank { trimmedId } ?: trimmedId,
+            clubName = eventDoc.getString("clubName").orEmpty(),
+            startTimeMillis = eventDoc.getTimestamp("startTime")?.toDate()?.time ?: 0L,
+            endTimeMillis = eventDoc.getTimestamp("endTime")?.toDate()?.time ?: 0L
+        )
+    }
 
     override suspend fun downloadAndCacheBookings(eventId: String): Int {
         val trimmedId = eventId.trim()
