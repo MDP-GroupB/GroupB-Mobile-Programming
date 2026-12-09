@@ -49,7 +49,7 @@ fun HomeScreen(
                 onClick = onMyBookings,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("My Bookings")
+                Text("My bookings")
             }
 
             Button(onClick = onDiscover, modifier = Modifier.fillMaxWidth()) { Text("Discover events") }

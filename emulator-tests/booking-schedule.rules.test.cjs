@@ -927,6 +927,15 @@ async function seedRebookingFixture(uid, eventId, status = "cancelled") {
   await testEnv.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
 
+    // Create the student profile required by validNewBooking().
+    await rebookingFs.setDoc(
+      rebookingFs.doc(db, "users", uid),
+      {
+        name: "Test Student",
+        maskedId: "****0001"
+      }
+    );
+
     await rebookingFs.setDoc(
       rebookingFs.doc(db, "events", eventId),
       {

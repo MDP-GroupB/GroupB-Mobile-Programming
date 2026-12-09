@@ -1,10 +1,19 @@
 
 package com.groupb.scpd.ui.booking
 
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -12,6 +21,7 @@ import com.groupb.scpd.domain.booking.Event
 import java.text.DateFormat
 import java.util.Date
 import java.util.TimeZone
+
 @Composable
 fun EventDetailsScreen(
     event: Event,
@@ -36,16 +46,20 @@ fun EventDetailsScreen(
     val startDate = dateFormatter.format(Date(event.startTimeMillis))
     val endDate = dateFormatter.format(Date(event.endTimeMillis))
 
+    val cutoffMillis = if (event.bookingCutoffMillis > 0L) {
+        event.bookingCutoffMillis
+    } else {
+        event.startTimeMillis - 15 * 60 * 1000L
+    }
+
     val bookingOpen = event.status == "approved" &&
             placesLeft > 0 &&
-            event.bookingCutoffMillis > 0L &&
-            System.currentTimeMillis() < event.bookingCutoffMillis
+            System.currentTimeMillis() < cutoffMillis
 
     val bookingButtonLabel = when {
         event.status != "approved" -> "Booking unavailable"
         placesLeft <= 0 -> "Event full"
-        event.bookingCutoffMillis <= 0L -> "Booking unavailable"
-        System.currentTimeMillis() >= event.bookingCutoffMillis -> "Booking closed"
+        System.currentTimeMillis() >= cutoffMillis -> "Booking closed"
         !bookingReady -> "Booking unavailable"
         isBooking -> "Booking..."
         else -> "Book this event"

@@ -239,9 +239,35 @@ class FirebaseBookingRepository(
                 )
 
 
-                check(!hasConflict) {
-                    "You already have a booking at this time"
+
+                if (hasConflict) {
+                    val conflictingBooking =
+                        schedule.confirmedEvents.firstOrNull { booked ->
+                            BookingRules.hasTimeClash(
+                                newEvent = Event(
+                                    startTimeMillis = startMillis,
+                                    endTimeMillis = endMillis
+                                ),
+                                bookedEvents = listOf(
+                                    Event(
+                                        startTimeMillis = booked.startTimeMillis,
+                                        endTimeMillis = booked.endTimeMillis
+                                    )
+                                )
+                            )
+                        }
+
+                    val conflictingTitle = conflictingBooking?.let { booked ->
+                        transaction.get(
+                            db.collection("events").document(booked.eventId)
+                        ).getString("title")
+                    }?.takeIf { it.isNotBlank() } ?: "another event"
+
+                    throw IllegalStateException(
+                        "This clashes with $conflictingTitle."
+                    )
                 }
+
 
                 val bookingData = mapOf(
                     "userId" to uid,

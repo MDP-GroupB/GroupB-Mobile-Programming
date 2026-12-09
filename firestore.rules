@@ -93,13 +93,7 @@ service cloud.firestore {
             && after.bookedCount <= before.capacity;
         }
 
-        // In this same write, the count goes down by exactly one.
-        function countGoesDown(eventId) {
-          let before = get(eventPath(eventId)).data;
-          let after = getAfter(eventPath(eventId)).data;
-          return beforeCutoff(before)
-            && after.bookedCount == before.bookedCount - 1;
-        }
+
 
         // A new booking (or booking again after cancelling), exactly as the booking screen saves it.
         // Name and masked ID come from the student's own profile, so nobody can book under another name.
@@ -654,31 +648,10 @@ function validAtomicBookingRebooking() {
     && myUid() == uid
     && resource.data.userId == uid
     && resource.data.status == 'cancelled'
-    && request.resource.data.userId == uid
-    && request.resource.data.status == 'confirmed'
-
-    // Only the expected booking fields are permitted.
-    && request.resource.data.keys().hasAll([
-      'userId', 'studentName', 'maskedId',
-      'eventTitle', 'eventStart', 'eventEnd',
-      'status', 'bookedAt', 'cancelledAt', 'slotHashes'
-    ])
-    && request.resource.data.keys().hasOnly([
-      'userId', 'studentName', 'maskedId',
-      'eventTitle', 'eventStart', 'eventEnd',
-      'status', 'bookedAt', 'cancelledAt', 'slotHashes'
-    ])
-
-    && request.resource.data.eventTitle == event.title
-    && request.resource.data.eventStart == event.startTime
-    && request.resource.data.eventEnd == event.endTime
-    && request.resource.data.cancelledAt == null
-    && request.resource.data.bookedAt == request.time
-    && request.resource.data.slotHashes is list
-    && request.resource.data.slotHashes.size() == 120
+    && validNewBooking(eventId, uid)
 
 
-    // Event must remain eligible.
+   // Event must remain eligible.
     && event.status == 'approved'
     && beforeCutoff(event)
     && event.bookedCount >= 0

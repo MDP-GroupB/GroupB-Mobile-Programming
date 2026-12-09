@@ -6,7 +6,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModel
@@ -21,7 +20,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.groupb.scpd.ScpdApp
 import com.groupb.scpd.domain.booking.Event
-import com.groupb.scpd.navigation.Routes.eventTeamRoute
+import com.groupb.scpd.ui.booking.BookingViewModel
 import com.groupb.scpd.ui.booking.DiscoverScreen
 import com.groupb.scpd.ui.booking.DiscoverViewModel
 import com.groupb.scpd.ui.booking.EventDetailsScreen
@@ -39,8 +38,6 @@ import com.groupb.scpd.ui.scanner.ScanScreen
 import com.groupb.scpd.ui.signin.SignInScreen
 import com.groupb.scpd.ui.signin.SignInViewModel
 import com.groupb.scpd.ui.team.EventTeamRoute
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 
 @Composable
 fun AppNavHost(
@@ -57,8 +54,6 @@ fun AppNavHost(
     val bookingRepository = remember(app) {
         app.container.bookingRepository
     }
-
-    val bookingScope = rememberCoroutineScope()
 
     fun goToSignIn() {
         navController.navigate(Routes.SIGN_IN) {
@@ -101,14 +96,12 @@ fun AppNavHost(
                     goToSignIn()
                 }
             } else {
-                val homeViewModel: HomeViewModel =
-                    viewModel(factory = HomeViewModel.Factory)
 
+                // Which committee tools this user may open (Area A, R6): checked once per sign-in.
+                val homeViewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory)
                 val homeState by homeViewModel.state.collectAsStateWithLifecycle()
+                LaunchedEffect(profile) { homeViewModel.start(profile) }
 
-                LaunchedEffect(profile) {
-                    homeViewModel.start(profile)
-                }
 
                 HomeScreen(
                     profile = profile,
@@ -167,33 +160,31 @@ fun AppNavHost(
         }
 
 
-
-
         composable(Routes.STUDENT_HOME) {
             var selectedEvent by remember {
                 mutableStateOf<Event?>(null)
             }
 
-            var isBooking by remember {
-                mutableStateOf(false)
-            }
+            val bookingViewModel: BookingViewModel = viewModel(
+                factory = object : ViewModelProvider.Factory {
+                    @Suppress("UNCHECKED_CAST")
+                    override fun <T : ViewModel> create(
+                        modelClass: Class<T>
+                    ): T {
+                        return BookingViewModel(bookingRepository) as T
+                    }
+                }
+            )
 
-            var bookingMessage by remember {
-                mutableStateOf<String?>(null)
-            }
-
-            // Enable booking only when running with local Firebase Emulators.
-            val bookingReady = true
-
-
-
+            val bookingState by bookingViewModel.state.collectAsStateWithLifecycle()
 
             BackHandler(enabled = selectedEvent != null) {
-                if (!isBooking) {
+                if (!bookingState.isBooking) {
                     selectedEvent = null
-                    bookingMessage = null
+                    bookingViewModel.clearMessage()
                 }
             }
+
 
             val event = selectedEvent
 
@@ -213,7 +204,7 @@ fun AppNavHost(
                     viewModel = discoverViewModel,
                     onEventClick = {
                         selectedEvent = it
-                        bookingMessage = null
+                        bookingViewModel.clearMessage()
                     }
                 )
             }
@@ -223,131 +214,83 @@ fun AppNavHost(
                     event = event,
 
                     onBack = {
-                        if (!isBooking) {
+                        if (!bookingState.isBooking) {
                             selectedEvent = null
-                            bookingMessage = null
+                            bookingViewModel.clearMessage()
                         }
                     },
+
+
 
                     onBook = {
-                        if (!isBooking) {
-                            val currentProfile = profile
+                        val currentProfile = profile
 
-
-                            if (currentProfile == null) {
-                                bookingMessage = "Please sign in first."
-                            } else {
-                                isBooking = true
-                                bookingMessage = null
-
-                                bookingScope.launch {
-                                    try {
-                                        val result = bookingRepository.bookEvent(
-                                            eventId = event.id,
-                                            studentName = currentProfile.name,
-                                            maskedId = currentProfile.maskedId
-                                        )
-
-                                        bookingMessage = result.fold(
-                                            onSuccess = {
-                                                "Booking confirmed."
-                                            },
-                                            onFailure = {
-                                                "Can't complete booking. Please try again."
-                                            }
-
-                                        )
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (e: Exception) {
-                                        bookingMessage =
-                                            when {
-                                                e.message?.contains("closed", ignoreCase = true) == true ->
-                                                    "Booking has closed."
-                                                else ->
-                                                    "Can't complete booking. Please try again."
-                                            }
-
-                                    } finally {
-                                        isBooking = false
-                                    }
-                                }
-                            }
+                        if (currentProfile != null) {
+                            bookingViewModel.bookEvent(
+                                eventId = event.id,
+                                studentName = currentProfile.name,
+                                maskedId = currentProfile.maskedId
+                            )
+                        } else {
+                            goToSignIn()
                         }
                     },
 
-                    bookingReady = bookingReady,
-                    isBooking = isBooking,
-                    bookingMessage = bookingMessage
+                    bookingReady = true,
+                    isBooking = bookingState.isBooking,
+                    bookingMessage = bookingState.bookingMessage
                 )
             }
         }
 
-
-        // Area A: Manage events
+        // Area A: Manage events (C2). Lists the club's proposals; opens the form for new or editable ones.
         composable(Routes.CLUB_HOME) {
             val clubId = profile?.managedClubId
             if (clubId == null) {
-                LaunchedEffect(Unit) {
-                    goToSignIn()
-                }
+                LaunchedEffect(Unit) { goToSignIn() }   // only event managers can manage events
             } else {
                 ManageEventsRoute(
                     clubId = clubId,
-                    onNewProposal = {
-                        navController.navigate(Routes.PROPOSAL_FORM)
-                    },
-
-                    onOpenProposal = { id ->
-                        navController.navigate(
-                            "${Routes.PROPOSAL_FORM}?proposalId=$id"
-                        )
-                    },
-                    onOpenTeam = { id ->
-                        navController.navigate(Routes.eventTeamRoute(id))
-                    }
+                    onNewProposal = { navController.navigate(Routes.PROPOSAL_FORM) },
+                    onOpenProposal = { id -> navController.navigate("${Routes.PROPOSAL_FORM}?proposalId=$id") },
+                    onOpenTeam = { id -> navController.navigate(Routes.eventTeamRoute(id)) },
                 )
             }
         }
 
-        // Area A: Proposal form
+        // Area A: the proposal form. proposalId is empty for a new proposal.
         composable(
             route = "${Routes.PROPOSAL_FORM}?proposalId={proposalId}",
             arguments = listOf(navArgument("proposalId") {
                 type = NavType.StringType
                 nullable = true
                 defaultValue = null
-            })
+            }),
         ) { entry ->
             val clubId = profile?.managedClubId
             if (clubId == null) {
-                LaunchedEffect(Unit) {
-                    goToSignIn()
-                }
+                LaunchedEffect(Unit) { goToSignIn() }   // only event managers can write proposals
             } else {
                 ProposalFormRoute(
                     clubId = clubId,
                     proposalId = entry.arguments?.getString("proposalId"),
-                    onDone = {
-                        navController.popBackStack()
-                    }
+                    onDone = { navController.popBackStack() },
                 )
             }
         }
 
-// Area A: Event team management
+        // Area A: Event team (C3). Only event managers; the rules also check it is their club's event.
         composable(Routes.EVENT_TEAM) { entry ->
             if (profile?.managedClubId == null) {
-                LaunchedEffect(Unit) {
-                    goToSignIn()
-                }
+                LaunchedEffect(Unit) { goToSignIn() }
             } else {
                 EventTeamRoute(
                     eventId = entry.arguments?.getString("eventId").orEmpty(),
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.popBackStack() },
                 )
             }
         }
+
         composable(Routes.SCANNER_HOME) {
             PrepareScannerScreen(
                 onStartScanning = { eventId ->
