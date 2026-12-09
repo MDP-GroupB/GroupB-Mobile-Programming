@@ -79,4 +79,31 @@ class BookingRulesTest {
             )
         )
     }
+
+    @Test
+    fun confirmedOverlappingBookingShouldClash() {
+        val newEvent = event("new", 900, 1020)
+        val existingEvent = event("existing", 840, 960)
+
+        assertTrue(
+            BookingRules.hasTimeClash(
+                newEvent,
+                listOf(existingEvent)
+            )
+        )
+    }
+
+    @Test
+    fun nonOverlappingConfirmedBookingShouldNotClash() {
+        val newEvent = event("new", 900, 1020)
+        val existingEvent = event("existing", 840, 900)
+
+        assertFalse(
+            BookingRules.hasTimeClash(
+                newEvent,
+                listOf(existingEvent)
+            )
+        )
+    }
 }
+

@@ -1,9 +1,52 @@
 package com.groupb.scpd
 
 import android.app.Application
+import android.content.pm.ApplicationInfo
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreSettings
 import com.groupb.scpd.di.AppContainer
 
-/** Starts with the app and owns the one AppContainer. */
 class ScpdApp : Application() {
-    val container by lazy { AppContainer(this) }
+
+    companion object {
+        // Local testing only. Disable before submitting.
+        private const val USE_LOCAL_EMULATORS = false
+    }
+    val isLocalEmulatorMode: Boolean
+        get() = (applicationInfo.flags and
+                android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 &&
+                USE_LOCAL_EMULATORS
+    override fun onCreate() {
+        super.onCreate()
+
+        val isDebugBuild =
+            (applicationInfo.flags and
+                    ApplicationInfo.FLAG_DEBUGGABLE) != 0
+
+        if (isDebugBuild && USE_LOCAL_EMULATORS) {
+
+            FirebaseAuth.getInstance().useEmulator(
+                "10.0.2.2",
+                9099
+            )
+
+            val firestore = FirebaseFirestore.getInstance()
+
+            firestore.useEmulator(
+                "10.0.2.2",
+                8085
+            )
+
+            // Avoid mixing cached cloud data with emulator data.
+            firestore.firestoreSettings =
+                FirebaseFirestoreSettings.Builder()
+                    .setPersistenceEnabled(false)
+                    .build()
+        }
+    }
+
+    val container by lazy {
+        AppContainer(this)
+    }
 }

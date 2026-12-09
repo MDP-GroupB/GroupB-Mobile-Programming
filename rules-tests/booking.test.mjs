@@ -2,7 +2,17 @@
 // only before the T-15 cut-off, never above capacity, with 120 slotHashes and the student's own name.
 import { after, before, beforeEach, test } from 'node:test';
 import { assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, increment, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
+import {
+  arrayRemove,
+  arrayUnion,
+  doc,
+  getDoc,
+  increment,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  writeBatch
+} from 'firebase/firestore';
 import { as, EVENT, seed, slotHashes, startEnv } from './setup.mjs';
 
 let env;
@@ -26,6 +36,26 @@ function book(uid, { change = {}, countChange = 1, bookingFor = uid } = {}) {
   const batch = writeBatch(db);
   batch.set(doc(db, `events/${EVENT}/bookings/${bookingFor}`), newBooking(bookingFor, change));
   if (countChange !== 0) batch.update(doc(db, `events/${EVENT}`), { bookedCount: increment(countChange) });
+
+  const entry = {
+    eventId: EVENT,
+    startTimeMillis: times.start.toMillis(),
+    endTimeMillis: times.end.toMillis()
+  };
+
+  const scheduleRef = doc(db, `bookingSchedules/${uid}`);
+
+  if (uid === 'student1') {
+    batch.update(scheduleRef, {
+      confirmedEvents: arrayUnion(entry)
+    });
+  } else {
+    batch.set(scheduleRef, {
+      userId: uid,
+      confirmedEvents: [entry]
+    });
+  }
+
   return batch.commit();
 }
 
@@ -35,6 +65,17 @@ function cancel(uid, countChange = -1) {
   const batch = writeBatch(db);
   batch.update(doc(db, `events/${EVENT}/bookings/${uid}`), { status: 'cancelled', cancelledAt: serverTimestamp() });
   if (countChange !== 0) batch.update(doc(db, `events/${EVENT}`), { bookedCount: increment(countChange) });
+
+  const entry = {
+    eventId: EVENT,
+    startTimeMillis: times.start.toMillis(),
+    endTimeMillis: times.end.toMillis()
+  };
+
+  batch.update(doc(db, `bookingSchedules/${uid}`), {
+    confirmedEvents: arrayRemove(entry)
+  });
+
   return batch.commit();
 }
 
@@ -98,9 +139,19 @@ test('denied: a booking with wrong event times', async () => {
 });
 
 // bookingSchedules (clash check)
-test('allowed: a student writes their own booking schedule', async () => {
-  await assertSucceeds(setDoc(doc(as(env, 'student2'), 'bookingSchedules/student2'), { userId: 'student2', confirmedEvents: [] }));
+
+test('denied: a student cannot create a schedule without a booking transaction', async () => {
+  await assertFails(
+    setDoc(
+      doc(as(env, 'student2'), 'bookingSchedules/student2'),
+      {
+        userId: 'student2',
+        confirmedEvents: []
+      }
+    )
+  );
 });
+
 test("denied: a student cannot read another student's booking schedule", async () => {
   await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'bookingSchedules/student1'), { userId: 'student1', confirmedEvents: [] }));
   await assertFails(getDoc(doc(as(env, 'student2'), 'bookingSchedules/student1')));
