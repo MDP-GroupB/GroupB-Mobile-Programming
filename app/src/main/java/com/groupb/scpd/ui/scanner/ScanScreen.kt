@@ -30,11 +30,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.groupb.scpd.domain.checkin.ScanResult
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 
 @Composable
 fun ScanScreen(
     eventId: String,
     onBack: () -> Unit,
+    onRequestManualReview: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val viewModel: ScanViewModel = viewModel(
@@ -47,6 +52,8 @@ fun ScanScreen(
         uiState = uiState,
         onCodeInputChanged = viewModel::onCodeInputChanged,
         onVerifyClick = viewModel::verifyPastedCode,
+        onRefreshRoster = viewModel::refreshRoster,
+        onRequestManualReview = onRequestManualReview,
         onSyncNow = viewModel::syncNow,
         onBack = onBack,
         modifier = modifier
@@ -59,6 +66,8 @@ fun ScanContent(
     onCodeInputChanged: (String) -> Unit,
     onVerifyClick: () -> Unit,
     onBack: () -> Unit,
+    onRefreshRoster: () -> Unit = {},
+    onRequestManualReview: () -> Unit = {},
     onSyncNow: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -74,7 +83,7 @@ fun ScanContent(
             .fillMaxSize()
             .safeDrawingPadding()
             .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -91,10 +100,67 @@ fun ScanContent(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (uiState.lastUpdatedAtMillis != null) {
+                    Text(
+                        text = "List updated at: ${formatScanRosterTime(uiState.lastUpdatedAtMillis)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
-            OutlinedButton(onClick = onBack) {
-                Text("Back")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = onRefreshRoster,
+                    enabled = !uiState.isRefreshingRoster
+                ) {
+                    Text(if (uiState.isRefreshingRoster) "Refreshing..." else "Refresh")
+                }
+                OutlinedButton(onClick = onBack) {
+                    Text("Back")
+                }
             }
+        }
+
+        if (uiState.isRosterOutdated) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF4D6)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("scanOutdatedListWarning")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Outdated list",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            text = "Downloaded before T-15 cut-off. Refresh for latest bookings.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onRefreshRoster,
+                        enabled = !uiState.isRefreshingRoster
+                    ) {
+                        Text("Refresh")
+                    }
+                }
+            }
+        }
+
+        if (uiState.rosterStatusMessage != null) {
+            Text(
+                text = uiState.rosterStatusMessage,
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.bodySmall
+            )
         }
 
         OutlinedTextField(
@@ -135,7 +201,12 @@ fun ScanContent(
         }
 
         uiState.lastResult?.let { result ->
-            ScanResultBanner(result = result)
+            ScanResultBanner(
+                result = result,
+                isRefreshingRoster = uiState.isRefreshingRoster,
+                onRefreshRoster = onRefreshRoster,
+                onRequestManualReview = onRequestManualReview
+            )
         }
 
         Spacer(modifier = Modifier.height(4.dp))
@@ -219,7 +290,12 @@ private fun syncStateBadge(syncState: String): Pair<String, Color> = when (syncS
 }
 
 @Composable
-private fun ScanResultBanner(result: ScanResult) {
+private fun ScanResultBanner(
+    result: ScanResult,
+    isRefreshingRoster: Boolean,
+    onRefreshRoster: () -> Unit,
+    onRequestManualReview: () -> Unit
+) {
     val (containerColor, title, details) = when (result) {
         is ScanResult.Valid -> Triple(
             Color(0xFFDFF5E1),
@@ -273,6 +349,32 @@ private fun ScanResultBanner(result: ScanResult) {
             Text(text = title, style = MaterialTheme.typography.titleMedium)
             Spacer(modifier = Modifier.height(4.dp))
             Text(text = details, style = MaterialTheme.typography.bodyMedium)
+
+            if (result is ScanResult.NotFound) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = onRefreshRoster,
+                        enabled = !isRefreshingRoster,
+                        modifier = Modifier.testTag("notFoundRefreshButton")
+                    ) {
+                        Text(if (isRefreshingRoster) "Refreshing..." else "Refresh")
+                    }
+                    Button(
+                        onClick = onRequestManualReview,
+                        modifier = Modifier.testTag("requestManualReviewButton")
+                    ) {
+                        Text("Request manual review")
+                    }
+                }
+            }
         }
     }
+}
+
+private fun formatScanRosterTime(millis: Long): String {
+    val formatter = SimpleDateFormat("dd MMM yyyy, h:mm a", Locale.ENGLISH).apply {
+        timeZone = TimeZone.getTimeZone("Asia/Kuala_Lumpur")
+    }
+    return formatter.format(Date(millis))
 }

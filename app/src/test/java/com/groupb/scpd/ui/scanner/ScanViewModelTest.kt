@@ -12,16 +12,29 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.io.IOException
 
 private class FakeScanRepository : ScannerRepository {
     var cachedEvent: CachedEvent? = null
+    var refreshUpdatedAtMillis: Long? = null
+    var shouldFailRefresh = false
     val bookings = mutableListOf<CachedBookingForCheck>()
     val savedAttendance = MutableStateFlow<List<PendingAttendance>>(emptyList())
 
-    override suspend fun downloadAndCacheBookings(eventId: String): Int = bookings.size
+    override suspend fun downloadAndCacheBookings(eventId: String): Int {
+        if (shouldFailRefresh) throw IOException("No connection")
+        refreshUpdatedAtMillis?.let { newTime ->
+            cachedEvent = cachedEvent?.copy(updatedAtMillis = newTime)
+        }
+        return bookings.size
+    }
+
     override fun observeCachedBookingCount(eventId: String): Flow<Int> = MutableStateFlow(bookings.size)
     override suspend fun getCachedEvent(eventId: String): CachedEvent? = cachedEvent
     override suspend fun getCachedBookings(eventId: String): List<CachedBookingForCheck> = bookings
@@ -52,7 +65,7 @@ class ScanViewModelTest {
     private val eventStartMillis = 1_700_000_600_000L
     private val checkinOpensMillis = CheckInWindow.opensAtMillis(eventStartMillis)
 
-    private fun setupRepo(): FakeScanRepository {
+    private fun setupRepo(updatedAtMillis: Long = checkinOpensMillis): FakeScanRepository {
         val hashes = CodeGenerator.generateSlotHashes(secretSeed, eventId, studentUid)
         return FakeScanRepository().apply {
             cachedEvent = CachedEvent(
@@ -61,7 +74,7 @@ class ScanViewModelTest {
                 startTimeMillis = eventStartMillis,
                 endTimeMillis = eventStartMillis + 3_600_000L,
                 points = 2,
-                updatedAtMillis = checkinOpensMillis
+                updatedAtMillis = updatedAtMillis
             )
             bookings += CachedBookingForCheck(
                 eventId = eventId,
@@ -143,5 +156,36 @@ class ScanViewModelTest {
         assertEquals(ScanResult.WrongEvent, vm.uiState.value.lastResult)
         assertEquals(0, repo.savedAttendance.value.size)
         assertEquals(0, uploadCalls)
+    }
+
+    @Test
+    fun `roster downloaded before cutoff is flagged outdated until refreshed`() = runTest {
+        val beforeCutoff = eventStartMillis - 30 * 60_000L
+        val afterCutoff = eventStartMillis - 10 * 60_000L
+        val repo = setupRepo(updatedAtMillis = beforeCutoff).apply {
+            refreshUpdatedAtMillis = afterCutoff
+        }
+        val vm = ScanViewModel(eventId = eventId, repository = repo)
+
+        assertTrue(vm.uiState.value.isRosterOutdated)
+        assertEquals(beforeCutoff, vm.uiState.value.lastUpdatedAtMillis)
+
+        vm.refreshRoster()
+
+        assertFalse(vm.uiState.value.isRosterOutdated)
+        assertEquals(afterCutoff, vm.uiState.value.lastUpdatedAtMillis)
+        assertNotNull(vm.uiState.value.rosterStatusMessage)
+        assertNull(vm.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun `refreshRoster shows offline message when repository throws IOException`() = runTest {
+        val repo = setupRepo().apply { shouldFailRefresh = true }
+        val vm = ScanViewModel(eventId = eventId, repository = repo)
+
+        vm.refreshRoster()
+
+        assertEquals(ScanViewModel.MSG_OFFLINE, vm.uiState.value.errorMessage)
+        assertFalse(vm.uiState.value.isRefreshingRoster)
     }
 }
