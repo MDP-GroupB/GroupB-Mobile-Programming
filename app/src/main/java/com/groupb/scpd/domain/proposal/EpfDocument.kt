@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * One piece of the exported EPF. The PDF writer (step 42c) only draws these blocks,
+ * One piece of the exported EPF. The PDF writer only draws these blocks,
  * so everything the PDF says is decided here, in plain Kotlin that unit tests can check.
  */
 sealed interface EpfBlock {

@@ -11,6 +11,8 @@ import com.groupb.scpd.data.local.ScannerDatabase
 import com.groupb.scpd.data.pass.AttendanceAndPointsRepository
 import com.groupb.scpd.data.pass.PassRepository
 import com.groupb.scpd.data.pass.SeedStore
+import com.groupb.scpd.data.proposal.AndroidEpfPdfExporter
+import com.groupb.scpd.data.proposal.EpfPdfExporter
 import com.groupb.scpd.data.proposal.FirestoreProposalRepository
 import com.groupb.scpd.data.proposal.ProposalDraftStore
 import com.groupb.scpd.data.proposal.ProposalRepository
@@ -43,6 +45,9 @@ class AppContainer(context: Context) {
 
     /** Area A: saves and loads club proposals in Firestore. */
     val proposalRepository: ProposalRepository by lazy { FirestoreProposalRepository() }
+
+    /** Area A: saves a proposal as a PDF file the manager picks (Export as PDF). */
+    val epfPdfExporter: EpfPdfExporter by lazy { AndroidEpfPdfExporter(appContext.contentResolver) }
 
     /** The signed-in user's Firebase uid, or null. Wiring stays here, so ViewModels never touch Firebase. */
     val currentUserId: () -> String? = { FirebaseAuth.getInstance().currentUser?.uid }
