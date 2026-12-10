@@ -19,6 +19,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
+import com.groupb.scpd.domain.checkin.ScannerEventPreview
 
 private class FakeScanRepository : ScannerRepository {
     var cachedEvent: CachedEvent? = null
@@ -26,6 +27,8 @@ private class FakeScanRepository : ScannerRepository {
     var shouldFailRefresh = false
     val bookings = mutableListOf<CachedBookingForCheck>()
     val savedAttendance = MutableStateFlow<List<PendingAttendance>>(emptyList())
+
+    override suspend fun lookupEvent(eventId: String): ScannerEventPreview? = null
 
     override suspend fun downloadAndCacheBookings(eventId: String): Int {
         if (shouldFailRefresh) throw IOException("No connection")

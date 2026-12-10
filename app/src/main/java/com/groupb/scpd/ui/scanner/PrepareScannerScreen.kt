@@ -2,6 +2,7 @@ package com.groupb.scpd.ui.scanner
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,6 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -17,16 +20,20 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.groupb.scpd.domain.checkin.ScannerEventPreview
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -43,8 +50,10 @@ fun PrepareScannerScreen(
     PrepareScannerContent(
         uiState = uiState,
         onEventIdChanged = viewModel::onEventIdChanged,
-        onPrepareClick = viewModel::prepareScanner,
-        onStartScanning = { onStartScanning(uiState.eventIdInput.trim()) },
+        onFindEventClick = viewModel::findEvent,
+        onConfirmEventClick = viewModel::confirmAndDownloadRoster,
+        onRefreshRosterClick = viewModel::refreshCachedRoster,
+        onStartScanning = { onStartScanning(uiState.confirmedEventId ?: uiState.eventIdInput.trim()) },
         modifier = modifier
     )
 }
@@ -53,11 +62,13 @@ fun PrepareScannerScreen(
 fun PrepareScannerContent(
     uiState: PrepareScannerUiState,
     onEventIdChanged: (String) -> Unit,
-    onPrepareClick: () -> Unit,
+    onFindEventClick: () -> Unit,
+    onConfirmEventClick: () -> Unit,
+    onRefreshRosterClick: () -> Unit,
     onStartScanning: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val hasCachedRoster = uiState.cachedCount > 0 || uiState.lastUpdatedAtMillis != null
+    val isBusy = uiState.isSearching || uiState.isDownloading
 
     Column(
         modifier = modifier
@@ -73,7 +84,7 @@ fun PrepareScannerContent(
         )
 
         Text(
-            text = "Download confirmed student bookings before check-in opens so QR verification works offline.",
+            text = "Enter the event code, confirm the event details, and download the roster so QR verification works offline.",
             style = MaterialTheme.typography.bodyMedium
         )
 
@@ -82,83 +93,103 @@ fun PrepareScannerContent(
             onValueChange = onEventIdChanged,
             label = { Text("Event ID") },
             singleLine = true,
-            enabled = !uiState.isLoading,
+            enabled = !isBusy,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { onFindEventClick() }),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("eventIdInput")
         )
 
         Button(
-            onClick = onPrepareClick,
-            enabled = uiState.eventIdInput.isNotBlank() && !uiState.isLoading,
+            onClick = onFindEventClick,
+            enabled = uiState.eventIdInput.isNotBlank() && !isBusy,
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("prepareScannerButton")
+                .testTag("findEventButton")
         ) {
-            if (uiState.isLoading) {
+            if (uiState.isSearching) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(20.dp),
                     strokeWidth = 2.dp
                 )
             } else {
-                Text(if (hasCachedRoster) "Refresh Roster" else "Download Roster for Offline Scanning")
+                Text("Find Event")
             }
         }
 
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    text = "Offline Roster Status",
-                    style = MaterialTheme.typography.titleMedium
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Cached bookings in Room: ${uiState.cachedCount}",
-                    style = MaterialTheme.typography.bodyLarge
-                )
-                if (uiState.lastUpdatedAtMillis != null) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "List updated at: ${formatRosterTime(uiState.lastUpdatedAtMillis)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.testTag("listUpdatedAtText")
-                    )
-                }
-                if (uiState.postCutoffSyncScheduled) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Auto-refresh scheduled after T-15 booking cut-off.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
+        uiState.foundEvent?.let { preview ->
+            EventConfirmationCard(
+                preview = preview,
+                isConfirmed = uiState.isConfirmed,
+                isDownloading = uiState.isDownloading,
+                onClick = onConfirmEventClick
+            )
         }
 
-        if (uiState.isOutdated) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF4D6)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("outdatedListWarning")
-            ) {
+        if (uiState.isConfirmed || uiState.hasSavedRoster) {
+            Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "Outdated list",
-                        style = MaterialTheme.typography.titleSmall
+                        text = "Offline Roster Status",
+                        style = MaterialTheme.typography.titleMedium
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
+                    if (uiState.cachedEventTitle != null) {
+                        Text(
+                            text = "Event: ${uiState.cachedEventTitle}",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                    }
                     Text(
-                        text = "This roster was downloaded before the T-15 booking cut-off. Refresh after cut-off to include late bookings or cancellations.",
-                        style = MaterialTheme.typography.bodySmall
+                        text = "Cached bookings in Room: ${uiState.cachedCount}",
+                        style = MaterialTheme.typography.bodyLarge
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedButton(
-                        onClick = onPrepareClick,
-                        enabled = !uiState.isLoading
-                    ) {
-                        Text("Refresh")
+                    if (uiState.lastUpdatedAtMillis != null) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "List updated at: ${formatRosterTime(uiState.lastUpdatedAtMillis)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("listUpdatedAtText")
+                        )
+                    }
+                    if (uiState.postCutoffSyncScheduled) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Auto-refresh scheduled after T-15 booking cut-off.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+
+            if (uiState.isOutdated) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF4D6)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("outdatedListWarning")
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = "Outdated list",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "This roster was downloaded before the T-15 booking cut-off. Refresh after cut-off to include late bookings or cancellations.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = onRefreshRosterClick,
+                            enabled = !isBusy
+                        ) {
+                            Text("Refresh")
+                        }
                     }
                 }
             }
@@ -180,12 +211,86 @@ fun PrepareScannerContent(
             )
         }
 
-        if (uiState.cachedCount > 0 && uiState.eventIdInput.isNotBlank()) {
+        if (uiState.hasSavedRoster) {
             Button(
                 onClick = onStartScanning,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("proceedToScannerButton")
             ) {
                 Text("Proceed to Scanner")
+            }
+        }
+    }
+}
+
+@Composable
+private fun EventConfirmationCard(
+    preview: ScannerEventPreview,
+    isConfirmed: Boolean,
+    isDownloading: Boolean,
+    onClick: () -> Unit
+) {
+    OutlinedCard(
+        onClick = onClick,
+        enabled = !isDownloading,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("eventConfirmationCard")
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = if (isConfirmed) "Event confirmed" else "Is this the right event?",
+                style = MaterialTheme.typography.labelLarge,
+                color = if (isConfirmed) Color(0xFF1B7A3E) else MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = preview.title,
+                style = MaterialTheme.typography.titleMedium
+            )
+            if (preview.clubName.isNotBlank()) {
+                Text(
+                    text = "Club: ${preview.clubName}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (preview.startTimeMillis > 0L) {
+                Text(
+                    text = formatEventTimeRange(preview.startTimeMillis, preview.endTimeMillis),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (isDownloading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp
+                    )
+                    Text(
+                        text = "Downloading roster...",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                } else {
+                    Text(
+                        text = if (isConfirmed) {
+                            "Tap card to refresh roster"
+                        } else {
+                            "Tap this card to confirm and download roster"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
         }
     }
@@ -196,4 +301,18 @@ internal fun formatRosterTime(millis: Long): String {
         timeZone = TimeZone.getTimeZone("Asia/Kuala_Lumpur")
     }
     return formatter.format(Date(millis))
+}
+
+private fun formatEventTimeRange(startMillis: Long, endMillis: Long): String {
+    val startText = formatRosterTime(startMillis)
+    if (endMillis <= startMillis) return startText
+
+    val tz = TimeZone.getTimeZone("Asia/Kuala_Lumpur")
+    val dayFmt = SimpleDateFormat("yyyyMMdd", Locale.ENGLISH).apply { timeZone = tz }
+    return if (dayFmt.format(Date(startMillis)) == dayFmt.format(Date(endMillis))) {
+        val timeFmt = SimpleDateFormat("h:mm a", Locale.ENGLISH).apply { timeZone = tz }
+        "$startText – ${timeFmt.format(Date(endMillis))}"
+    } else {
+        "$startText – ${formatRosterTime(endMillis)}"
+    }
 }
