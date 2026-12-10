@@ -27,7 +27,6 @@ fun EventDetailsScreen(
     event: Event,
     onBack: () -> Unit,
     onBook: () -> Unit,
-    bookingReady: Boolean = false,
     isBooking: Boolean = false,
     bookingMessage: String? = null
 
@@ -60,7 +59,6 @@ fun EventDetailsScreen(
         event.status != "approved" -> "Booking unavailable"
         placesLeft <= 0 -> "Event full"
         System.currentTimeMillis() >= cutoffMillis -> "Booking closed"
-        !bookingReady -> "Booking unavailable"
         isBooking -> "Booking..."
         else -> "Book this event"
     }
@@ -113,7 +111,7 @@ fun EventDetailsScreen(
 
         Button(
             onClick = onBook,
-            enabled = bookingReady && bookingOpen && !isBooking,
+            enabled = bookingOpen && !isBooking,
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(bookingButtonLabel)
