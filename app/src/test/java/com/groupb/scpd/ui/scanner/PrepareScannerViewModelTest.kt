@@ -33,6 +33,11 @@ private class FakeScannerRepository : ScannerRepository {
     var cachedEventToReturn: CachedEvent? = null
     private val counts = mutableMapOf<String, MutableStateFlow<Int>>()
 
+    fun seedCachedRoster(eventId: String, count: Int, event: CachedEvent) {
+        cachedEventToReturn = event
+        counts.getOrPut(eventId) { MutableStateFlow(0) }.value = count
+    }
+
     override suspend fun lookupEvent(eventId: String): ScannerEventPreview? {
         if (shouldFailLookup) throw IOException("No network connection")
         return eventPreviewToReturn?.takeIf { it.eventId == eventId }
@@ -76,8 +81,69 @@ class PrepareScannerViewModelTest {
         assertEquals("AI Workshop", state.foundEvent?.title)
         assertEquals("Robotics Club", state.foundEvent?.clubName)
         assertFalse(state.isConfirmed)
+        assertFalse(state.hasSavedRoster)
         assertEquals(0, fakeRepo.downloadCalls)
         assertNull(state.errorMessage)
+    }
+
+    @Test
+    fun `typing an already-cached event ID unlocks Proceed to Scanner offline without Find Event`() = runTest {
+        val eventStart = 1_800_000_000_000L
+        val afterCutoff = eventStart - 10 * 60_000L
+        val fakeRepo = FakeScannerRepository().apply {
+            shouldFailLookup = true
+            seedCachedRoster(
+                eventId = "test-event-1",
+                count = 4,
+                event = CachedEvent(
+                    eventId = "test-event-1",
+                    title = "Intro to Robotics Workshop",
+                    startTimeMillis = eventStart,
+                    endTimeMillis = eventStart + 3_600_000L,
+                    points = 2,
+                    updatedAtMillis = afterCutoff
+                )
+            )
+        }
+        val viewModel = PrepareScannerViewModel(fakeRepo)
+
+        viewModel.onEventIdChanged("test-event-1")
+
+        val state = viewModel.uiState.value
+        assertTrue(state.hasSavedRoster)
+        assertEquals(4, state.cachedCount)
+        assertEquals("Intro to Robotics Workshop", state.cachedEventTitle)
+        assertEquals(afterCutoff, state.lastUpdatedAtMillis)
+        assertFalse(state.isOutdated)
+    }
+
+    @Test
+    fun `refreshCachedRoster updates an already-cached event without needing Find Event`() = runTest {
+        val eventStart = 1_800_000_000_000L
+        val fakeRepo = FakeScannerRepository().apply {
+            bookingsToReturn = 9
+            seedCachedRoster(
+                eventId = "test-event-1",
+                count = 4,
+                event = CachedEvent(
+                    eventId = "test-event-1",
+                    title = "Intro to Robotics Workshop",
+                    startTimeMillis = eventStart,
+                    endTimeMillis = eventStart + 3_600_000L,
+                    points = 2,
+                    updatedAtMillis = eventStart - 30 * 60_000L
+                )
+            )
+        }
+        val viewModel = PrepareScannerViewModel(fakeRepo)
+
+        viewModel.onEventIdChanged("test-event-1")
+        viewModel.refreshCachedRoster()
+
+        val state = viewModel.uiState.value
+        assertEquals(1, fakeRepo.downloadCalls)
+        assertEquals(9, state.cachedCount)
+        assertTrue(state.isConfirmed)
     }
 
     @Test
@@ -125,6 +191,7 @@ class PrepareScannerViewModelTest {
 
         val state = viewModel.uiState.value
         assertTrue(state.isConfirmed)
+        assertTrue(state.hasSavedRoster)
         assertEquals(12, state.cachedCount)
         assertNull(state.errorMessage)
         assertNotNull(state.statusMessage)
@@ -146,7 +213,7 @@ class PrepareScannerViewModelTest {
     }
 
     @Test
-    fun `editing eventId clears previous preview and confirmation`() = runTest {
+    fun `editing eventId clears previous preview, confirmation, and saved roster`() = runTest {
         val fakeRepo = FakeScannerRepository().apply { bookingsToReturn = 8 }
         val viewModel = PrepareScannerViewModel(fakeRepo)
 
@@ -160,6 +227,7 @@ class PrepareScannerViewModelTest {
         val state = viewModel.uiState.value
         assertNull(state.foundEvent)
         assertFalse(state.isConfirmed)
+        assertFalse(state.hasSavedRoster)
     }
 
     @Test

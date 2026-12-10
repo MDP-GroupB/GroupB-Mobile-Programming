@@ -52,6 +52,7 @@ fun PrepareScannerScreen(
         onEventIdChanged = viewModel::onEventIdChanged,
         onFindEventClick = viewModel::findEvent,
         onConfirmEventClick = viewModel::confirmAndDownloadRoster,
+        onRefreshRosterClick = viewModel::refreshCachedRoster,
         onStartScanning = { onStartScanning(uiState.confirmedEventId ?: uiState.eventIdInput.trim()) },
         modifier = modifier
     )
@@ -63,6 +64,7 @@ fun PrepareScannerContent(
     onEventIdChanged: (String) -> Unit,
     onFindEventClick: () -> Unit,
     onConfirmEventClick: () -> Unit,
+    onRefreshRosterClick: () -> Unit,
     onStartScanning: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -125,7 +127,7 @@ fun PrepareScannerContent(
             )
         }
 
-        if (uiState.isConfirmed) {
+        if (uiState.isConfirmed || uiState.hasSavedRoster) {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
@@ -133,6 +135,13 @@ fun PrepareScannerContent(
                         style = MaterialTheme.typography.titleMedium
                     )
                     Spacer(modifier = Modifier.height(6.dp))
+                    if (uiState.cachedEventTitle != null) {
+                        Text(
+                            text = "Event: ${uiState.cachedEventTitle}",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                    }
                     Text(
                         text = "Cached bookings in Room: ${uiState.cachedCount}",
                         style = MaterialTheme.typography.bodyLarge
@@ -176,7 +185,7 @@ fun PrepareScannerContent(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         OutlinedButton(
-                            onClick = onConfirmEventClick,
+                            onClick = onRefreshRosterClick,
                             enabled = !isBusy
                         ) {
                             Text("Refresh")
@@ -202,7 +211,7 @@ fun PrepareScannerContent(
             )
         }
 
-        if (uiState.isConfirmed && uiState.cachedCount > 0) {
+        if (uiState.hasSavedRoster) {
             Button(
                 onClick = onStartScanning,
                 modifier = Modifier

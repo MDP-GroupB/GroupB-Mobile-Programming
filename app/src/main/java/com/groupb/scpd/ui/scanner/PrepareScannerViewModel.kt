@@ -22,6 +22,7 @@ data class PrepareScannerUiState(
     val eventIdInput: String = "",
     val foundEvent: ScannerEventPreview? = null,
     val confirmedEventId: String? = null,
+    val cachedEventTitle: String? = null,
     val cachedCount: Int = 0,
     val lastUpdatedAtMillis: Long? = null,
     val isOutdated: Boolean = false,
@@ -33,6 +34,10 @@ data class PrepareScannerUiState(
 ) {
     val isConfirmed: Boolean
         get() = confirmedEventId != null && confirmedEventId == eventIdInput.trim()
+
+    /** True when this phone already has a downloaded roster for the typed Event ID (works offline). */
+    val hasSavedRoster: Boolean
+        get() = eventIdInput.isNotBlank() && cachedCount > 0
 }
 
 class PrepareScannerViewModel(
@@ -47,29 +52,24 @@ class PrepareScannerViewModel(
     private var observeCountJob: Job? = null
 
     fun onEventIdChanged(newEventId: String) {
+        observeCountJob?.cancel()
         _uiState.update {
             it.copy(
                 eventIdInput = newEventId,
                 foundEvent = null,
                 confirmedEventId = null,
+                cachedEventTitle = null,
+                cachedCount = 0,
+                lastUpdatedAtMillis = null,
+                isOutdated = false,
                 statusMessage = null,
                 errorMessage = null,
                 postCutoffSyncScheduled = false
             )
         }
 
-        observeCountJob?.cancel()
         val trimmed = newEventId.trim()
-        if (trimmed.isEmpty()) {
-            _uiState.update {
-                it.copy(
-                    cachedCount = 0,
-                    lastUpdatedAtMillis = null,
-                    isOutdated = false
-                )
-            }
-            return
-        }
+        if (trimmed.isEmpty()) return
 
         observeCountJob = viewModelScope.launch {
             repository.observeCachedBookingCount(trimmed).collect { count ->
@@ -78,6 +78,7 @@ class PrepareScannerViewModel(
                 val outdated = RosterSyncRules.isRosterOutdated(cachedEvent)
                 _uiState.update {
                     it.copy(
+                        cachedEventTitle = cachedEvent?.title?.takeIf { title -> title.isNotBlank() },
                         cachedCount = count,
                         lastUpdatedAtMillis = updatedAt,
                         isOutdated = outdated
@@ -130,11 +131,23 @@ class PrepareScannerViewModel(
         }
     }
 
-    /** Called when the committee member taps the event confirmation card (or Refresh). */
+    /** Called when the committee member taps the event confirmation card. */
     fun confirmAndDownloadRoster() {
         val preview = _uiState.value.foundEvent ?: return
+        downloadRoster(preview.eventId)
+    }
+
+    /** Refreshes a roster that is already confirmed or already cached on this phone. */
+    fun refreshCachedRoster() {
+        val state = _uiState.value
+        val eventId = state.foundEvent?.eventId
+            ?: state.eventIdInput.trim().takeIf { it.isNotEmpty() && state.hasSavedRoster }
+            ?: return
+        downloadRoster(eventId)
+    }
+
+    private fun downloadRoster(eventId: String) {
         if (_uiState.value.isDownloading) return
-        val eventId = preview.eventId
 
         viewModelScope.launch {
             _uiState.update {
@@ -160,6 +173,8 @@ class PrepareScannerViewModel(
                     it.copy(
                         isDownloading = false,
                         confirmedEventId = eventId,
+                        cachedEventTitle = cachedEvent?.title?.takeIf { title -> title.isNotBlank() }
+                            ?: it.foundEvent?.title,
                         cachedCount = count,
                         lastUpdatedAtMillis = updatedAt,
                         isOutdated = outdated,
