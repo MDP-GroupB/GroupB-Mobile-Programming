@@ -81,7 +81,18 @@ class ManualAttendanceViewModelTest {
     }
 
     @Test
-    fun `submitting valid manual request saves manual record in Room and enqueues upload`() = runTest {
+    fun `idCheckMethod starts empty so committee member must explicitly verify ID`() = runTest {
+        val vm = ManualAttendanceViewModel(
+            eventId = eventId,
+            repository = setupRepo(),
+            clockMillis = { insideWindowMillis }
+        )
+
+        assertEquals("", vm.uiState.value.idCheckMethod)
+    }
+
+    @Test
+    fun `submitting valid manual request saves manual record in Room, resets fields, and enqueues upload`() = runTest {
         val repo = setupRepo()
         var uploadCalls = 0
         val vm = ManualAttendanceViewModel(
@@ -111,9 +122,30 @@ class ManualAttendanceViewModelTest {
         val state = vm.uiState.value
         assertNull(state.selectedStudent)
         assertEquals("", state.reason)
+        assertEquals("", state.idCheckMethod)
         assertNotNull(state.submittedMessage)
         assertNull(state.errorMessage)
         assertTrue(student1.userId in state.alreadyRecordedUserIds)
+    }
+
+    @Test
+    fun `submitting without an ID check method shows validation error and does not save`() = runTest {
+        val repo = setupRepo()
+        var uploadCalls = 0
+        val vm = ManualAttendanceViewModel(
+            eventId = eventId,
+            repository = repo,
+            clockMillis = { insideWindowMillis },
+            enqueueUpload = { uploadCalls++ }
+        )
+
+        vm.onSelectStudent(student1)
+        vm.onReasonChanged("Phone battery died")
+        vm.submitManualRequest()
+
+        assertEquals(ManualAttendanceProblem.MISSING_ID_CHECK.message, vm.uiState.value.errorMessage)
+        assertTrue(repo.savedAttendance.value.isEmpty())
+        assertEquals(0, uploadCalls)
     }
 
     @Test
@@ -129,6 +161,7 @@ class ManualAttendanceViewModelTest {
 
         vm.onSelectStudent(student1)
         vm.onReasonChanged("   ")
+        vm.onIdCheckMethodChanged("Student card checked")
         vm.submitManualRequest()
 
         assertEquals(ManualAttendanceProblem.MISSING_REASON.message, vm.uiState.value.errorMessage)
@@ -148,6 +181,7 @@ class ManualAttendanceViewModelTest {
 
         vm.onSelectStudent(student1)
         vm.onReasonChanged("Phone battery died")
+        vm.onIdCheckMethodChanged("Student card checked")
         vm.submitManualRequest()
 
         assertEquals(ManualAttendanceProblem.OUTSIDE_WINDOW.message, vm.uiState.value.errorMessage)
@@ -165,10 +199,12 @@ class ManualAttendanceViewModelTest {
 
         vm.onSelectStudent(student1)
         vm.onReasonChanged("Phone battery died")
+        vm.onIdCheckMethodChanged("Student card checked")
         vm.submitManualRequest()
 
         vm.onSelectStudent(student1)
         vm.onReasonChanged("Tried again")
+        vm.onIdCheckMethodChanged("Student card checked")
         vm.submitManualRequest()
 
         assertEquals(ManualAttendanceProblem.ALREADY_RECORDED.message, vm.uiState.value.errorMessage)

@@ -157,6 +157,12 @@ fun ManualAttendanceContent(
                         .testTag("manualSearchInput")
                 )
 
+                Text(
+                    text = "Not on the list? Go back and tap Refresh.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
                 val filtered = uiState.filteredRoster
                 if (filtered.isEmpty()) {
                     Text(
@@ -319,9 +325,7 @@ fun ManualAttendanceContent(
 
                     Button(
                         onClick = onSubmit,
-                        enabled = !uiState.isSubmitting &&
-                                uiState.reason.isNotBlank() &&
-                                uiState.idCheckMethod.isNotBlank(),
+                        enabled = !uiState.isSubmitting,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("submitManualRequestButton")

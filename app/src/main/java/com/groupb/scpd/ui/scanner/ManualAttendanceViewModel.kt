@@ -28,7 +28,7 @@ data class ManualAttendanceUiState(
     val searchQuery: String = "",
     val selectedStudent: CachedBookingForCheck? = null,
     val reason: String = "",
-    val idCheckMethod: String = ManualAttendanceRules.PRESET_ID_CHECK_METHODS.first(),
+    val idCheckMethod: String = "",
     val isSubmitting: Boolean = false,
     val submittedMessage: String? = null,
     val errorMessage: String? = null
@@ -177,7 +177,7 @@ class ManualAttendanceViewModel(
                             isSubmitting = false,
                             selectedStudent = null,
                             reason = "",
-                            idCheckMethod = ManualAttendanceRules.PRESET_ID_CHECK_METHODS.first(),
+                            idCheckMethod = "",
                             alreadyRecordedUserIds = recordedIds + student.userId,
                             submittedMessage = "Manual review requested for ${student.studentName} (${student.maskedId})."
                         )
