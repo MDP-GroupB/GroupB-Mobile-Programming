@@ -236,7 +236,6 @@ fun AppNavHost(
                         }
                     },
 
-                    bookingReady = true,
                     isBooking = bookingState.isBooking,
                     bookingMessage = bookingState.bookingMessage
                 )
