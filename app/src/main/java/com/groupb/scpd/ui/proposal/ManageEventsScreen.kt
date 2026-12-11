@@ -80,6 +80,8 @@ fun ManageEventsScreen(
 ) {
     // The draft waiting for "Delete?" to be confirmed, or null when no question is open.
     var toDelete by remember { mutableStateOf<ProposalSummary?>(null) }
+    // The proposal waiting for "Export as PDF?" to be confirmed, or null when no question is open.
+    var toExport by remember { mutableStateOf<ProposalSummary?>(null) }
 
     Column(
         modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp),
@@ -108,7 +110,7 @@ fun ManageEventsScreen(
                     ProposalCard(
                         proposal, onOpenProposal, onOpenTeam,
                         onDelete = { toDelete = proposal },
-                        onExport = { onExportPdf(proposal) },
+                        onExport = { toExport = proposal },
                         exporting = state.exporting,
                     )
                 }
@@ -129,6 +131,22 @@ fun ManageEventsScreen(
                 }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { toDelete = null }) { Text("Cancel") } },
+        )
+    }
+
+    // Ask before opening the save screen, so the manager can still back out with a clear Cancel button.
+    toExport?.let { proposal ->
+        AlertDialog(
+            onDismissRequest = { toExport = null },
+            title = { Text("Export as PDF?") },
+            text = { Text("\"${proposal.title}\" will be saved as a PDF. You'll choose where to save it next.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    onExportPdf(proposal)
+                    toExport = null
+                }) { Text("Choose where to save") }
+            },
+            dismissButton = { TextButton(onClick = { toExport = null }) { Text("Cancel") } },
         )
     }
 }
@@ -171,13 +189,13 @@ private fun ProposalCard(
                 // C3: only an approved event has a team (people who can scan it).
                 if (proposal.status == ProposalStatus.APPROVED) {
                     Button(onClick = { onOpenTeam(proposal.id) }) { Text("Event team") }
+                    // Only the approved EPF is official, so only it can be exported.
+                    TextButton(onClick = onExport, enabled = !exporting) { Text("Export as PDF") }
                 }
                 if (proposal.status == ProposalStatus.DRAFT) {
                     TextButton(onClick = onDelete) { Text("Delete", color = MaterialTheme.colorScheme.error) }
                 }
             }
-            // Every proposal can be exported, in any status, to share or print the EPF.
-            TextButton(onClick = onExport, enabled = !exporting) { Text("Export as PDF") }
         }
     }
 }

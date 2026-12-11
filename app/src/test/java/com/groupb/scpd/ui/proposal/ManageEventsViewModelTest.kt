@@ -85,47 +85,50 @@ class ManageEventsViewModelTest {
         assertEquals("Arduino Night", vm.state.value.proposals.single().title)
     }
 
-    // Export as PDF
+    // Export as PDF (approved proposals only)
 
     private val target = "content://test/EPF-intro.pdf"
+    private val approved = ProposalSummary("e1", "Intro to Robotics Workshop", ProposalStatus.APPROVED, points = 2)
 
     /** The value of one "label: value" line in the exported blocks. */
     private fun exportedField(label: String) =
         exporter.exported.single().first.filterIsInstance<EpfBlock.Field>().first { it.label == label }.value
 
-    @Test fun `exports a submitted proposal from Firestore with the club and status`() = runTest {
+    @Test fun `exports an approved proposal from Firestore with the club, status and approved points`() = runTest {
         repo.saved["e1"] = ProposalDraft(title = "Intro to Robotics Workshop")
-        repo.clubList.value = listOf(pending)
+        repo.clubList.value = listOf(approved)
         val vm = ManageEventsViewModel(repo, store, exporter)
         vm.start("robotics-club")
-        vm.exportPdf(pending, target)
+        vm.exportPdf(approved, target)
 
         val (blocks, savedTo) = exporter.exported.single()
         assertEquals(target, savedTo)
-        assertEquals("Robotics Club · Pending approval", (blocks.first() as EpfBlock.Title).subtitle)
+        assertEquals("Robotics Club · Approved", (blocks.first() as EpfBlock.Title).subtitle)
         assertEquals("Intro to Robotics Workshop", exportedField("Event title"))
+        assertEquals("2", exportedField("Approved points"))
         assertEquals(ManageEventsViewModel.MSG_PDF_SAVED, vm.state.value.exportMessage)
         assertFalse(vm.state.value.exporting)
+        assertTrue(exporter.discarded.isEmpty())   // a saved PDF is kept
     }
 
-    @Test fun `a draft exports the newest copy saved on this phone`() = runTest {
-        val draft = ProposalSummary("e2", "Drone Workshop", ProposalStatus.DRAFT)
-        repo.saved["e2"] = ProposalDraft(title = "Drone Workshop")
-        store.save("e2", ProposalDraft(title = "Drone Workshop (edited)"))
-        repo.clubList.value = listOf(draft)
+    @Test fun `drafts, pending and rejected proposals are not exported`() = runTest {
+        repo.saved["e1"] = ProposalDraft(title = "Intro to Robotics Workshop")
         val vm = ManageEventsViewModel(repo, store, exporter)
         vm.start("robotics-club")
-        vm.exportPdf(draft, target)
-        assertEquals("Drone Workshop (edited)", exportedField("Event title"))
+        listOf(ProposalStatus.DRAFT, ProposalStatus.PENDING, ProposalStatus.REJECTED).forEach { status ->
+            vm.exportPdf(approved.copy(status = status), target)
+        }
+        assertTrue(exporter.exported.isEmpty())
+        assertNull(vm.state.value.exportMessage)
     }
 
     @Test fun `offline the club id is used in the title`() = runTest {
-        store.save("p9", ProposalDraft(title = "Arduino Night"))
+        repo.saved["e1"] = ProposalDraft(title = "Intro to Robotics Workshop")   // Firestore's copy on the phone
         repo.offline = true
         val vm = ManageEventsViewModel(repo, store, exporter)
         vm.start("robotics-club")
-        vm.exportPdf(vm.state.value.proposals.single(), target)
-        assertEquals("robotics-club · Draft", (exporter.exported.single().first.first() as EpfBlock.Title).subtitle)
+        vm.exportPdf(approved, target)
+        assertEquals("robotics-club · Approved", (exporter.exported.single().first.first() as EpfBlock.Title).subtitle)
         assertEquals(ManageEventsViewModel.MSG_PDF_SAVED, vm.state.value.exportMessage)
     }
 
@@ -134,17 +137,19 @@ class ManageEventsViewModelTest {
         exporter.fail = true
         val vm = ManageEventsViewModel(repo, store, exporter)
         vm.start("robotics-club")
-        vm.exportPdf(pending, target)
+        vm.exportPdf(approved, target)
         assertEquals(ManageEventsViewModel.MSG_PDF_FAILED, vm.state.value.exportMessage)
         assertFalse(vm.state.value.exporting)
+        assertEquals(listOf(target), exporter.discarded)   // no empty file left behind
     }
 
     @Test fun `a missing proposal is not exported`() = runTest {
         val vm = ManageEventsViewModel(repo, store, exporter)
         vm.start("robotics-club")
-        vm.exportPdf(pending, target)   // nothing saved for e1
+        vm.exportPdf(approved, target)   // nothing saved for e1
         assertTrue(exporter.exported.isEmpty())
         assertEquals(ManageEventsViewModel.MSG_PDF_NOT_FOUND, vm.state.value.exportMessage)
+        assertEquals(listOf(target), exporter.discarded)
     }
 
     @Test fun `no export message before the first export`() = runTest {

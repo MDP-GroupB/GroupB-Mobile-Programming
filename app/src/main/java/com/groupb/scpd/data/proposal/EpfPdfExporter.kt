@@ -2,6 +2,7 @@ package com.groupb.scpd.data.proposal
 
 import android.content.ContentResolver
 import android.net.Uri
+import android.provider.DocumentsContract
 import com.groupb.scpd.domain.proposal.EpfBlock
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -15,6 +16,12 @@ interface EpfPdfExporter {
      * Text instead of android.net.Uri, so the ViewModel's JVM unit tests can pass any address.
      */
     suspend fun export(blocks: List<EpfBlock>, target: String)
+
+    /**
+     * Deletes the file at `target`. The save screen creates the file as soon as the manager taps Save,
+     * so if the export then fails, this removes the empty (0 B) file instead of leaving a broken PDF.
+     */
+    suspend fun discard(target: String)
 }
 
 /**
@@ -30,5 +37,14 @@ class AndroidEpfPdfExporter(
         val out = resolver.openOutputStream(Uri.parse(target))
             ?: throw IOException("Could not open the file to save the PDF.")
         out.use { EpfPdfWriter.write(blocks, it) }
+    }
+
+    override suspend fun discard(target: String) = withContext(io) {
+        try {
+            DocumentsContract.deleteDocument(resolver, Uri.parse(target))
+        } catch (e: Exception) {
+            // The folder may not allow deleting; the empty file then stays, which is harmless.
+        }
+        Unit
     }
 }

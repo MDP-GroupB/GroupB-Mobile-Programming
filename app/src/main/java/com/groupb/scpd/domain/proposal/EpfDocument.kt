@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * One piece of the exported EPF. The PDF writer only draws these blocks,
+ * One piece of the exported EPF. The PDF writer (step 42c) only draws these blocks,
  * so everything the PDF says is decided here, in plain Kotlin that unit tests can check.
  */
 sealed interface EpfBlock {
@@ -30,6 +30,8 @@ object EpfDocument {
 
     /**
      * Every block of the PDF, in form order.
+     * `approvedPoints` and `reviewNote` are the s-CPD office's decision, shown under the title
+     * the same way the Manage events card shows them (approved: points; rejected: the reason).
      * `zone` is the time zone for the dates; tests pass a fixed one so they give the same result anywhere.
      */
     fun build(
@@ -37,11 +39,22 @@ object EpfDocument {
         clubName: String,
         status: ProposalStatus,
         zone: ZoneId = ZoneId.systemDefault(),
+        approvedPoints: Int? = null,
+        reviewNote: String? = null,
     ): List<EpfBlock> = buildList {
         fun date(millis: Long?) = millis?.let { Instant.ofEpochMilli(it).atZone(zone).format(dateTime) } ?: NOT_PROVIDED
         fun text(value: String) = value.trim().ifEmpty { NOT_PROVIDED }
 
         add(EpfBlock.Title(TITLE, "$clubName · ${status.label}"))
+
+        // The office's decision, only for the statuses that have one
+        when (status) {
+            ProposalStatus.APPROVED ->
+                add(EpfBlock.Field("Approved points", approvedPoints?.toString() ?: NOT_PROVIDED))
+            ProposalStatus.REJECTED ->
+                add(EpfBlock.Field("Reason for rejection", reviewNote?.let(::text) ?: NOT_PROVIDED))
+            else -> Unit
+        }
 
         // 1.0 Summary of event proposal
         add(EpfBlock.Heading("1.0 Summary of event proposal"))

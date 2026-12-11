@@ -84,18 +84,24 @@ class ManageEventsViewModel(
     }
 
     /**
-     * Export as PDF: builds the EPF of one proposal and saves it to `target`,
+     * Export as PDF: builds the EPF of an approved proposal and saves it to `target`,
      * the file the manager picked in the system's save screen (CreateDocument).
+     * Only approved proposals can be exported: that is the official, final EPF.
      */
     fun exportPdf(proposal: ProposalSummary, target: String) {
+        if (proposal.status != ProposalStatus.APPROVED) return
         viewModelScope.launch {
             _state.update { it.copy(exporting = true, exportMessage = null) }
             val result = try {
-                val draft = draftFor(proposal)
+                val draft = repository.load(proposal.id)   // the copy the s-CPD office approved
                 if (draft == null) {
                     MSG_PDF_NOT_FOUND
                 } else {
-                    pdfExporter.export(EpfDocument.build(draft, clubNameOrId(), proposal.status), target)
+                    val blocks = EpfDocument.build(
+                        draft, clubNameOrId(), proposal.status,
+                        approvedPoints = proposal.points, reviewNote = proposal.reviewNote,
+                    )
+                    pdfExporter.export(blocks, target)
                     MSG_PDF_SAVED
                 }
             } catch (e: CancellationException) {
@@ -103,20 +109,11 @@ class ManageEventsViewModel(
             } catch (e: Exception) {
                 MSG_PDF_FAILED
             }
+            // The save screen already created the file: remove it if nothing was written into it.
+            if (result != MSG_PDF_SAVED) pdfExporter.discard(target)
             _state.update { it.copy(exporting = false, exportMessage = result) }
         }
     }
-
-    /**
-     * Which version to export: a draft's newest copy is the one autosaved on this phone;
-     * a submitted proposal uses the Firestore copy, which is what the s-CPD office sees.
-     */
-    private suspend fun draftFor(proposal: ProposalSummary): ProposalDraft? =
-        if (proposal.status == ProposalStatus.DRAFT) {
-            draftStore.load(proposal.id) ?: repository.load(proposal.id)
-        } else {
-            repository.load(proposal.id)
-        }
 
     /** The club's name for the PDF title. Offline, the club id is good enough. */
     private suspend fun clubNameOrId(): String = try {

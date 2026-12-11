@@ -20,9 +20,9 @@ class EpfDocumentTest {
         pricePerStudent = 0.0,
         startMillis = start,
         endMillis = end,
-        venue = "BB80",
-        backupVenue1 = "TCR1",
-        backupVenue2 = "F1A03",
+        venue = "Lab 2",
+        backupVenue1 = "Hall A",
+        backupVenue2 = "Room 5B",
         hasSafas = true,
         objectives = "Teach basic robotics",
         description = "A hands-on workshop",
@@ -30,7 +30,7 @@ class EpfDocumentTest {
         details = EpfDetails(
             committee = listOf(CommitteeRow("Organising Chairperson", "Student One", "012-3456789", "20312345")),
             timeline = listOf(TimelineRow("22 October 2026", "Book venue", "Logistics")),
-            itinerary = listOf(ItineraryRow("25 Nov 2026 1400", "Welcome", "Opening talk", "BB80", "Student One")),
+            itinerary = listOf(ItineraryRow("25 Nov 2026 1400", "Welcome", "Opening talk", "Lab 2", "Student One")),
             income = emptyList(),
             expenses = listOf(BudgetRow("Robot kits", "2860"), BudgetRow("Snacks", "RM 567")),
         ),
@@ -99,5 +99,21 @@ class EpfDocumentTest {
         assertEquals("EPF-intro-to-robotics-workshop.pdf", EpfDocument.fileName("Intro to Robotics Workshop"))
         assertEquals("EPF-c-club-night.pdf", EpfDocument.fileName("  C++ Club: Night! "))
         assertEquals("EPF-untitled.pdf", EpfDocument.fileName(""))
+    }
+
+    @Test fun `approved shows the approved points and rejected shows the reason`() {
+        val approved = EpfDocument.build(full, "Robotics Club", ProposalStatus.APPROVED, utc, approvedPoints = 2)
+        assertEquals("2", field(approved, "Approved points"))
+
+        val rejected = EpfDocument.build(full, "Robotics Club", ProposalStatus.REJECTED, utc, reviewNote = "Venue clash")
+        assertEquals("Venue clash", field(rejected, "Reason for rejection"))
+        assertFalse(rejected.any { it is EpfBlock.Field && it.label == "Approved points" })
+    }
+
+    @Test fun `drafts and pending proposals have no decision lines`() {
+        listOf(ProposalStatus.DRAFT, ProposalStatus.PENDING).forEach { status ->
+            val blocks = EpfDocument.build(full, "Robotics Club", status, utc, approvedPoints = 2, reviewNote = "x")
+            assertFalse(blocks.any { it is EpfBlock.Field && (it.label == "Approved points" || it.label == "Reason for rejection") })
+        }
     }
 }
