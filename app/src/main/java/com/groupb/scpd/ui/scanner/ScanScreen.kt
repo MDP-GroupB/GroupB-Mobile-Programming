@@ -1,5 +1,9 @@
 package com.groupb.scpd.ui.scanner
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,17 +20,25 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.groupb.scpd.domain.checkin.ScanResult
@@ -38,11 +50,34 @@ fun ScanScreen(
     onOpenManualAttendance: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val viewModel: ScanViewModel = viewModel(
         key = "scan_$eventId",
         factory = ScanViewModel.provideFactory(eventId)
     )
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    var useCameraMode by rememberSaveable { mutableStateOf(true) }
+    var hasCameraPermission by rememberSaveable {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                    PackageManager.PERMISSION_GRANTED
+        )
+    }
+    var hasRequestedPermission by rememberSaveable { mutableStateOf(false) }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasCameraPermission = granted
+    }
+
+    LaunchedEffect(useCameraMode) {
+        if (useCameraMode && !hasCameraPermission && !hasRequestedPermission) {
+            hasRequestedPermission = true
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
 
     ScanContent(
         uiState = uiState,
@@ -52,6 +87,61 @@ fun ScanScreen(
         onOpenManualAttendance = onOpenManualAttendance,
         onSyncNow = viewModel::syncNow,
         onBack = onBack,
+        useCameraMode = useCameraMode,
+        onModeChanged = { useCameraMode = it },
+        cameraSection = {
+            if (hasCameraPermission) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(240.dp)
+                        .testTag("cameraPreviewCard")
+                ) {
+                    QrCameraPreview(
+                        onQrScanned = viewModel::onQrScanned,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                Text(
+                    text = "Point the camera at the student's QR pass.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                OutlinedCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("cameraPermissionCard")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Camera permission needed",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            text = "Allow camera access to scan student QR passes offline, or switch to Paste code.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                }
+                            ) {
+                                Text("Allow Camera")
+                            }
+                            OutlinedButton(onClick = { useCameraMode = false }) {
+                                Text("Use Paste Code")
+                            }
+                        }
+                    }
+                }
+            }
+        },
         modifier = modifier
     )
 }
@@ -65,6 +155,9 @@ fun ScanContent(
     onRefreshRoster: () -> Unit = {},
     onOpenManualAttendance: () -> Unit = {},
     onSyncNow: () -> Unit = {},
+    useCameraMode: Boolean = false,
+    onModeChanged: (Boolean) -> Unit = {},
+    cameraSection: @Composable () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val pendingCount = uiState.recentScans.count { it.syncState == "PENDING" }
@@ -74,213 +167,252 @@ fun ScanContent(
     val duplicateCount = uiState.recentScans.count { it.syncState == "DUPLICATE" }
     val rejectedCount = uiState.recentScans.count { it.syncState == "REJECTED" }
 
-    Column(
+    LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .safeDrawingPadding()
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Scan Attendance",
-                    style = MaterialTheme.typography.headlineSmall
-                )
-                Text(
-                    text = uiState.eventTitle.ifBlank { uiState.eventId },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (uiState.lastUpdatedAtMillis != null) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "List updated at: ${formatRosterTime(uiState.lastUpdatedAtMillis)}",
-                        style = MaterialTheme.typography.bodySmall,
+                        text = "Scan Attendance",
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+                    Text(
+                        text = uiState.eventTitle.ifBlank { uiState.eventId },
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (uiState.lastUpdatedAtMillis != null) {
+                        Text(
+                            text = "List updated at: ${formatRosterTime(uiState.lastUpdatedAtMillis)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = onRefreshRoster,
-                    enabled = !uiState.isRefreshingRoster
-                ) {
-                    Text(if (uiState.isRefreshingRoster) "Refreshing..." else "Refresh")
-                }
-                OutlinedButton(onClick = onBack) {
-                    Text("Back")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = onRefreshRoster,
+                        enabled = !uiState.isRefreshingRoster
+                    ) {
+                        Text(if (uiState.isRefreshingRoster) "Refreshing..." else "Refresh")
+                    }
+                    OutlinedButton(onClick = onBack) {
+                        Text("Back")
+                    }
                 }
             }
         }
 
         if (uiState.isRosterOutdated) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF4D6)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("scanOutdatedListWarning")
-            ) {
-                Row(
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF4D6)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .testTag("scanOutdatedListWarning")
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Outdated list",
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                        Text(
-                            text = "Downloaded before T-15 cut-off. Refresh for latest bookings.",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = onRefreshRoster,
-                        enabled = !uiState.isRefreshingRoster
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Refresh")
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Outdated list",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                text = "Downloaded before T-15 cut-off. Refresh for latest bookings.",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onRefreshRoster,
+                            enabled = !uiState.isRefreshingRoster
+                        ) {
+                            Text("Refresh")
+                        }
                     }
                 }
             }
         }
 
         if (uiState.rosterStatusMessage != null) {
-            Text(
-                text = uiState.rosterStatusMessage,
-                color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.bodySmall
-            )
-        }
-
-        OutlinedTextField(
-            value = uiState.pastedCodeInput,
-            onValueChange = onCodeInputChanged,
-            label = { Text("Paste student pass code") },
-            placeholder = { Text("eventId|uid|slot|code") },
-            enabled = !uiState.isVerifying,
-            maxLines = 3,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("pasteCodeInput")
-        )
-
-        Button(
-            onClick = onVerifyClick,
-            enabled = uiState.pastedCodeInput.isNotBlank() && !uiState.isVerifying,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("verifyCodeButton")
-        ) {
-            if (uiState.isVerifying) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp),
-                    strokeWidth = 2.dp
+            item {
+                Text(
+                    text = uiState.rosterStatusMessage,
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.bodySmall
                 )
-            } else {
-                Text("Verify & Check In")
             }
         }
 
-        OutlinedButton(
-            onClick = onOpenManualAttendance,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("openManualCheckInButton")
-        ) {
-            Text("Manual Check-in (No Pass)")
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = useCameraMode,
+                    onClick = { onModeChanged(true) },
+                    label = { Text("Camera QR") },
+                    modifier = Modifier.testTag("cameraModeChip")
+                )
+                FilterChip(
+                    selected = !useCameraMode,
+                    onClick = { onModeChanged(false) },
+                    label = { Text("Paste Code") },
+                    modifier = Modifier.testTag("pasteModeChip")
+                )
+            }
         }
 
-        if (uiState.errorMessage != null) {
-            Text(
-                text = uiState.errorMessage,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodyMedium
-            )
-        }
+        if (useCameraMode) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    cameraSection()
+                }
+            }
+        } else {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = uiState.pastedCodeInput,
+                        onValueChange = onCodeInputChanged,
+                        label = { Text("Paste student pass code") },
+                        placeholder = { Text("eventId|uid|slot|code") },
+                        enabled = !uiState.isVerifying,
+                        maxLines = 3,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("pasteCodeInput")
+                    )
 
-        uiState.lastResult?.let { result ->
-            ScanResultBanner(
-                result = result,
-                isRefreshingRoster = uiState.isRefreshingRoster,
-                onRefreshRoster = onRefreshRoster,
-                onRequestManualReview = onOpenManualAttendance
-            )
-        }
-
-        Spacer(modifier = Modifier.height(4.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Attendance scans (${uiState.recentScans.size})",
-                style = MaterialTheme.typography.titleMedium
-            )
-            if (pendingCount > 0) {
-                OutlinedButton(onClick = onSyncNow) {
-                    Text("Sync now ($pendingCount)")
+                    Button(
+                        onClick = onVerifyClick,
+                        enabled = uiState.pastedCodeInput.isNotBlank() && !uiState.isVerifying,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("verifyCodeButton")
+                    ) {
+                        if (uiState.isVerifying) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Text("Verify & Check In")
+                        }
+                    }
                 }
             }
         }
 
-        if (uiState.recentScans.isNotEmpty()) {
-            Text(
-                text = "Pending: $pendingCount · Uploaded: $verifiedCount · Duplicate: $duplicateCount · Rejected: $rejectedCount",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        item {
+            OutlinedButton(
+                onClick = onOpenManualAttendance,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("openManualCheckInButton")
+            ) {
+                Text("Manual Check-in (No Pass)")
+            }
+        }
+
+        if (uiState.errorMessage != null) {
+            item {
+                Text(
+                    text = uiState.errorMessage,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        }
+
+        uiState.lastResult?.let { result ->
+            item {
+                ScanResultBanner(
+                    result = result,
+                    isRefreshingRoster = uiState.isRefreshingRoster,
+                    onRefreshRoster = onRefreshRoster,
+                    onRequestManualReview = onOpenManualAttendance
+                )
+            }
+        }
+
+        item {
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Attendance scans (${uiState.recentScans.size})",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                if (pendingCount > 0) {
+                    OutlinedButton(onClick = onSyncNow) {
+                        Text("Sync now ($pendingCount)")
+                    }
+                }
+            }
+            if (uiState.recentScans.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Pending: $pendingCount · Uploaded: $verifiedCount · Duplicate: $duplicateCount · Rejected: $rejectedCount",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
 
         if (uiState.recentScans.isEmpty()) {
-            Text(
-                text = "No students checked in yet.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            item {
+                Text(
+                    text = "No students checked in yet.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         } else {
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                items(uiState.recentScans, key = { "${it.eventId}_${it.userId}" }) { record ->
-                    val (statusLabel, statusColor) = syncStateBadge(record.syncState)
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text(
-                                    text = record.studentName,
-                                    style = MaterialTheme.typography.titleSmall
-                                )
-                                Text(
-                                    text = if (record.method == "manual") {
-                                        "ID: ${record.maskedId} · Manual"
-                                    } else {
-                                        "ID: ${record.maskedId}"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
+            items(uiState.recentScans, key = { "${it.eventId}_${it.userId}" }) { record ->
+                val (statusLabel, statusColor) = syncStateBadge(record.syncState)
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
                             Text(
-                                text = statusLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = statusColor
+                                text = record.studentName,
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                text = if (record.method == "manual") {
+                                    "ID: ${record.maskedId} · Manual"
+                                } else {
+                                    "ID: ${record.maskedId}"
+                                },
+                                style = MaterialTheme.typography.bodySmall
                             )
                         }
+                        Text(
+                            text = statusLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = statusColor
+                        )
                     }
                 }
             }
@@ -319,7 +451,7 @@ private fun ScanResultBanner(
         ScanResult.InvalidFormat -> Triple(
             MaterialTheme.colorScheme.errorContainer,
             "Invalid Code Format",
-            "The pasted text is not a valid student pass code."
+            "Not a valid student pass code."
         )
         ScanResult.WrongEvent -> Triple(
             MaterialTheme.colorScheme.errorContainer,
