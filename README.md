@@ -127,7 +127,8 @@ Add a row whenever you add a library, or use a tutorial or example code.
 | Cloud Firestore emulator (Firebase Local Emulator Suite) | Running the Security Rules tests locally | A | Google Terms of Service |
 | Node.js test runner (`node:test`) | Running the Security Rules tests | A | MIT |
 | qrcodejs (cdnjs) | Drawing the QR code on the test pass code page | A | MIT |
-| [Firebase docs: Test your Security Rules](https://firebase.google.com/docs/rules/unit-tests) | How the rules tests are set up | A | Documentation (CC BY 4.0) |
+| [Firebase docs: Test your Security Rules](https://firebase.google.com/docs/rules/unit-tests) | How the rules tests are set up | A | Documentation (CC BY 4.0) || [Firebase docs: Test your Security Rules](https://firebase.google.com/docs/rules/unit-tests) | How the rules tests are set up | A | Documentation (CC BY 4.0) |
 | Jetpack WorkManager (`androidx.work:work-runtime-ktx`) | Background upload of queued offline scans and T-15 roster sync | D | Apache 2.0 |
 | CameraX (`androidx.camera:*`) | Live camera preview and frame analysis for offline QR check-in | D | Apache 2.0 |
 | ML Kit Barcode Scanning (`com.google.mlkit:barcode-scanning`) | Bundled on-device offline QR code decoding | D | ML Kit Terms of Service |
+| Android PdfDocument (`android.graphics.pdf`, part of the Android SDK) | Export as PDF: drawing the EPF on A4 pages (outside the lectures; saving follows the Storage lecture's CreateDocument example) | A | Apache 2.0 |

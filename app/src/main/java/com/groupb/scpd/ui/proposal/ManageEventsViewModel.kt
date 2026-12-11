@@ -6,12 +6,15 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.groupb.scpd.ScpdApp
+import com.groupb.scpd.data.proposal.EpfPdfExporter
 import com.groupb.scpd.data.proposal.ProposalDraftStore
 import com.groupb.scpd.data.proposal.ProposalRepository
+import com.groupb.scpd.domain.proposal.EpfDocument
 import com.groupb.scpd.domain.proposal.ProposalDraft
 import com.groupb.scpd.domain.proposal.ProposalList
 import com.groupb.scpd.domain.proposal.ProposalStatus
 import com.groupb.scpd.domain.proposal.ProposalSummary
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,12 +29,15 @@ data class ManageEventsUiState(
     val loading: Boolean = true,
     val proposals: List<ProposalSummary> = emptyList(),
     val message: String? = null,
+    val exporting: Boolean = false,        // true while a PDF is being made, so the buttons are disabled
+    val exportMessage: String? = null,     // the result of the last Export as PDF
 )
 
 /** Manage events (C2): the club's proposals with their status, plus forms kept only on this phone. */
 class ManageEventsViewModel(
     private val repository: ProposalRepository,
     private val draftStore: ProposalDraftStore,
+    private val pdfExporter: EpfPdfExporter,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ManageEventsUiState())
@@ -77,6 +83,45 @@ class ManageEventsViewModel(
         }
     }
 
+    /**
+     * Export as PDF: builds the EPF of an approved proposal and saves it to `target`,
+     * the file the manager picked in the system's save screen (CreateDocument).
+     * Only approved proposals can be exported: that is the official, final EPF.
+     */
+    fun exportPdf(proposal: ProposalSummary, target: String) {
+        if (proposal.status != ProposalStatus.APPROVED) return
+        viewModelScope.launch {
+            _state.update { it.copy(exporting = true, exportMessage = null) }
+            val result = try {
+                val draft = repository.load(proposal.id)   // the copy the s-CPD office approved
+                if (draft == null) {
+                    MSG_PDF_NOT_FOUND
+                } else {
+                    val blocks = EpfDocument.build(
+                        draft, clubNameOrId(), proposal.status,
+                        approvedPoints = proposal.points, reviewNote = proposal.reviewNote,
+                    )
+                    pdfExporter.export(blocks, target)
+                    MSG_PDF_SAVED
+                }
+            } catch (e: CancellationException) {
+                throw e   // the screen was closed: stop quietly
+            } catch (e: Exception) {
+                MSG_PDF_FAILED
+            }
+            // The save screen already created the file: remove it if nothing was written into it.
+            if (result != MSG_PDF_SAVED) pdfExporter.discard(target)
+            _state.update { it.copy(exporting = false, exportMessage = result) }
+        }
+    }
+
+    /** The club's name for the PDF title. Offline, the club id is good enough. */
+    private suspend fun clubNameOrId(): String = try {
+        repository.clubName(clubId)
+    } catch (e: IOException) {
+        clubId
+    }
+
     /** Every unfinished form autosaved on this phone, by id. */
     private suspend fun draftsOnPhone(): Map<String, ProposalDraft> =
         draftStore.savedIds().mapNotNull { id -> draftStore.load(id)?.let { id to it } }.toMap()
@@ -84,12 +129,19 @@ class ManageEventsViewModel(
     companion object {
         const val MSG_OFFLINE = "No internet connection. Showing what was saved on this phone."
         const val MSG_FAILED = "Could not load your club's proposals. Please try again."
+        const val MSG_PDF_SAVED = "PDF saved."
+        const val MSG_PDF_NOT_FOUND = "This proposal could not be found."
+        const val MSG_PDF_FAILED = "Could not save the PDF. Check your connection and try again."
 
-        /** Builds the ViewModel with the repository and draft store from the AppContainer. */
+        /** Builds the ViewModel with the repository, draft store and PDF exporter from the AppContainer. */
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as ScpdApp
-                ManageEventsViewModel(app.container.proposalRepository, app.container.proposalDraftStore)
+                ManageEventsViewModel(
+                    app.container.proposalRepository,
+                    app.container.proposalDraftStore,
+                    app.container.epfPdfExporter,
+                )
             }
         }
     }
