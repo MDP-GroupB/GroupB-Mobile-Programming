@@ -1,7 +1,13 @@
 package com.groupb.scpd.ui.scanner
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +33,7 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,7 +45,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.groupb.scpd.domain.checkin.ScanResult
@@ -51,6 +62,7 @@ fun ScanScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val viewModel: ScanViewModel = viewModel(
         key = "scan_$eventId",
         factory = ScanViewModel.provideFactory(eventId)
@@ -65,11 +77,40 @@ fun ScanScreen(
         )
     }
     var hasRequestedPermission by rememberSaveable { mutableStateOf(false) }
+    var isPermissionPermanentlyDenied by rememberSaveable { mutableStateOf(false) }
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         hasCameraPermission = granted
+        if (granted) {
+            isPermissionPermanentlyDenied = false
+        } else {
+            val activity = context.findActivity()
+            isPermissionPermanentlyDenied = activity != null &&
+                    !ActivityCompat.shouldShowRequestPermissionRationale(
+                        activity,
+                        Manifest.permission.CAMERA
+                    )
+        }
+    }
+
+    // Re-check camera permission if the user returns from Android Settings.
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val granted = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.CAMERA
+                ) == PackageManager.PERMISSION_GRANTED
+                hasCameraPermission = granted
+                if (granted) {
+                    isPermissionPermanentlyDenied = false
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(useCameraMode) {
@@ -122,17 +163,35 @@ fun ScanScreen(
                             style = MaterialTheme.typography.titleSmall
                         )
                         Text(
-                            text = "Allow camera access to scan student QR passes offline, or switch to Paste code.",
+                            text = if (isPermissionPermanentlyDenied) {
+                                "Camera access is turned off for this app. Turn it on in Settings → Apps → Permissions, or use Paste Code."
+                            } else {
+                                "Allow camera access to scan student QR passes offline, or switch to Paste Code."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
-                                onClick = {
-                                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                            if (isPermissionPermanentlyDenied) {
+                                Button(
+                                    onClick = {
+                                        val intent = Intent(
+                                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                            Uri.fromParts("package", context.packageName, null)
+                                        )
+                                        context.startActivity(intent)
+                                    }
+                                ) {
+                                    Text("Open Settings")
                                 }
-                            ) {
-                                Text("Allow Camera")
+                            } else {
+                                Button(
+                                    onClick = {
+                                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                    }
+                                ) {
+                                    Text("Allow Camera")
+                                }
                             }
                             OutlinedButton(onClick = { useCameraMode = false }) {
                                 Text("Use Paste Code")
@@ -418,6 +477,12 @@ fun ScanContent(
             }
         }
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 @Composable
