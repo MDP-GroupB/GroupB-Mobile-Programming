@@ -44,6 +44,9 @@ class ScanViewModel(
     private val _uiState = MutableStateFlow(ScanUiState(eventId = eventId))
     val uiState: StateFlow<ScanUiState> = _uiState.asStateFlow()
 
+    private var lastCameraPayload: String? = null
+    private var lastCameraHandledAtMillis: Long = 0L
+
     init {
         viewModelScope.launch {
             loadCachedEventMeta()
@@ -123,11 +126,36 @@ class ScanViewModel(
             _uiState.update { it.copy(errorMessage = MSG_EMPTY_CODE) }
             return
         }
+        verifyRawPayload(rawCode = rawCode, clearPastedInputOnValid = true)
+    }
+
+    /**
+     * Entry point for live CameraX + ML Kit QR frames.
+     * Ignores empty frames, overlapping frames while verifying, and repeated reads
+     * of the same QR code within [CAMERA_DEBOUNCE_MS].
+     */
+    fun onQrScanned(rawCode: String) {
+        val trimmed = rawCode.trim()
+        if (trimmed.isEmpty() || _uiState.value.isVerifying) return
+
+        val now = clockMillis()
+        if (trimmed == lastCameraPayload && (now - lastCameraHandledAtMillis) < CAMERA_DEBOUNCE_MS) {
+            return
+        }
+        lastCameraPayload = trimmed
+        lastCameraHandledAtMillis = now
+
+        verifyRawPayload(rawCode = trimmed, clearPastedInputOnValid = false)
+    }
+
+    private fun verifyRawPayload(rawCode: String, clearPastedInputOnValid: Boolean) {
+        if (_uiState.value.isVerifying) return
+
+        _uiState.update {
+            it.copy(isVerifying = true, errorMessage = null, rosterStatusMessage = null)
+        }
 
         viewModelScope.launch {
-            _uiState.update {
-                it.copy(isVerifying = true, errorMessage = null, rosterStatusMessage = null)
-            }
             try {
                 val cachedEvent = repository.getCachedEvent(eventId)
                 if (cachedEvent == null || cachedEvent.startTimeMillis == 0L) {
@@ -182,7 +210,11 @@ class ScanViewModel(
                     it.copy(
                         isVerifying = false,
                         lastResult = finalResult,
-                        pastedCodeInput = if (finalResult is ScanResult.Valid) "" else it.pastedCodeInput
+                        pastedCodeInput = if (clearPastedInputOnValid && finalResult is ScanResult.Valid) {
+                            ""
+                        } else {
+                            it.pastedCodeInput
+                        }
                     )
                 }
             } catch (e: CancellationException) {
@@ -196,6 +228,7 @@ class ScanViewModel(
     }
 
     companion object {
+        const val CAMERA_DEBOUNCE_MS = 3_000L
         const val MSG_EMPTY_CODE = "Please paste a student pass code first."
         const val MSG_EVENT_NOT_PREPARED = "Event details are missing. Go back and download the roster again."
         const val MSG_SCAN_ERROR = "Could not verify code. Please try again."

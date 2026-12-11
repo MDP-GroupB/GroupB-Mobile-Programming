@@ -6,6 +6,7 @@ import com.groupb.scpd.domain.checkin.CachedEvent
 import com.groupb.scpd.domain.checkin.CheckInWindow
 import com.groupb.scpd.domain.checkin.PendingAttendance
 import com.groupb.scpd.domain.checkin.ScanResult
+import com.groupb.scpd.domain.checkin.ScannerEventPreview
 import com.groupb.scpd.domain.pass.CodeGenerator
 import com.groupb.scpd.testutil.MainDispatcherRule
 import kotlinx.coroutines.flow.Flow
@@ -19,7 +20,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
-import com.groupb.scpd.domain.checkin.ScannerEventPreview
 
 private class FakeScanRepository : ScannerRepository {
     var cachedEvent: CachedEvent? = null
@@ -113,6 +113,38 @@ class ScanViewModelTest {
         assertEquals(1, repo.savedAttendance.value.size)
         assertEquals(1, uploadCalls)
         assertEquals("", vm.uiState.value.pastedCodeInput)
+    }
+
+    @Test
+    fun `camera QR scan records attendance and debounces repeated frames of the same code`() = runTest {
+        val repo = setupRepo()
+        var currentTime = checkinOpensMillis + 5_000L // slot 0
+        var uploadCalls = 0
+        val vm = ScanViewModel(
+            eventId = eventId,
+            repository = repo,
+            clockMillis = { currentTime },
+            enqueueUpload = { uploadCalls++ }
+        )
+
+        val payload = CodeGenerator.buildQrPayload(secretSeed, eventId, studentUid, slot = 0)
+        vm.onQrScanned(payload)
+        assertTrue(vm.uiState.value.lastResult is ScanResult.Valid)
+        assertEquals(1, repo.savedAttendance.value.size)
+        assertEquals(1, uploadCalls)
+
+        // Repeated camera frame 500 ms later is ignored so the Valid banner stays visible
+        currentTime += 500L
+        vm.onQrScanned(payload)
+        assertTrue(vm.uiState.value.lastResult is ScanResult.Valid)
+        assertEquals(1, uploadCalls)
+
+        // Scanning again after the debounce window reports AlreadyRecorded
+        currentTime += ScanViewModel.CAMERA_DEBOUNCE_MS
+        vm.onQrScanned(payload)
+        assertTrue(vm.uiState.value.lastResult is ScanResult.AlreadyRecorded)
+        assertEquals(1, repo.savedAttendance.value.size)
+        assertEquals(1, uploadCalls)
     }
 
     @Test

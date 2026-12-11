@@ -128,4 +128,3 @@ Add a row whenever you add a library, or use a tutorial or example code.
 | Node.js test runner (`node:test`) | Running the Security Rules tests | A | MIT |
 | qrcodejs (cdnjs) | Drawing the QR code on the test pass code page | A | MIT |
 | [Firebase docs: Test your Security Rules](https://firebase.google.com/docs/rules/unit-tests) | How the rules tests are set up | A | Documentation (CC BY 4.0) |
-| Android PdfDocument (`android.graphics.pdf`, part of the Android SDK) | Export as PDF: drawing the EPF on A4 pages (outside the lectures; saving follows the Storage lecture's CreateDocument example) | A | Apache 2.0 |
