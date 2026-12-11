@@ -18,4 +18,9 @@ object Routes {
 
     const val SCAN = "scan/{eventId}"           // Area D: QR & paste-code scan screen
     fun scanRoute(eventId: String): String = "scan/${android.net.Uri.encode(eventId)}"
+
+    const val MANUAL_ATTENDANCE = "manual_attendance/{eventId}" // Area D: Manual attendance request (C9)
+
+    fun manualAttendanceRoute(eventId: String): String =
+        "manual_attendance/${android.net.Uri.encode(eventId)}"
 }
