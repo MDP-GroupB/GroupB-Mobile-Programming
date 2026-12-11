@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.net.Uri
 import android.provider.DocumentsContract
 import com.groupb.scpd.domain.proposal.EpfBlock
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -42,6 +43,8 @@ class AndroidEpfPdfExporter(
     override suspend fun discard(target: String) = withContext(io) {
         try {
             DocumentsContract.deleteDocument(resolver, Uri.parse(target))
+        } catch (e: CancellationException) {
+            throw e   // let coroutine cancellation pass through, as in the ViewModel
         } catch (e: Exception) {
             // The folder may not allow deleting; the empty file then stays, which is harmless.
         }

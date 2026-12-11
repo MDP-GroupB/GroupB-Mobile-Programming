@@ -103,10 +103,13 @@ object EpfPdfWriter {
         fun draw(block: EpfBlock) {
             when (block) {
                 is EpfBlock.Title -> {
-                    drawLines(listOf(block.text), MARGIN, y, titlePaint)
-                    y += titlePaint.fontSpacing + 2
-                    drawLines(listOf(block.subtitle), MARGIN, y, subtitlePaint)
-                    y += subtitlePaint.fontSpacing + 8
+                    // Wrapped, so a long club name goes onto a second line instead of past the margin
+                    val title = wrap(block.text, titlePaint, CONTENT_WIDTH)
+                    drawLines(title, MARGIN, y, titlePaint)
+                    y += title.size * titlePaint.fontSpacing + 2
+                    val subtitle = wrap(block.subtitle, subtitlePaint, CONTENT_WIDTH)
+                    drawLines(subtitle, MARGIN, y, subtitlePaint)
+                    y += subtitle.size * subtitlePaint.fontSpacing + 8
                 }
                 is EpfBlock.Heading -> {
                     // Keep a heading with at least two lines of what follows it
@@ -146,9 +149,15 @@ object EpfPdfWriter {
             val total = table.weights.sum()
             val widths = table.weights.map { CONTENT_WIDTH * it / total }
 
+            fun wrapRow(cells: List<String>, paint: Paint) =
+                cells.mapIndexed { i, cell -> wrap(cell, paint, widths[i] - 2 * CELL_PADDING) }
+
+            fun heightOf(wrapped: List<List<String>>, paint: Paint) =
+                wrapped.maxOf { maxOf(it.size, 1) } * paint.fontSpacing + 2 * CELL_PADDING
+
             fun drawRow(cells: List<String>, paint: Paint, header: Boolean) {
-                val wrapped = cells.mapIndexed { i, cell -> wrap(cell, paint, widths[i] - 2 * CELL_PADDING) }
-                val height = wrapped.maxOf { maxOf(it.size, 1) } * paint.fontSpacing + 2 * CELL_PADDING
+                val wrapped = wrapRow(cells, paint)
+                val height = heightOf(wrapped, paint)
                 // A row never splits across pages; on a new page the header is repeated first
                 if (makeRoom(height) && !header) drawRow(table.headers, boldPaint, header = true)
                 var x = MARGIN
@@ -160,6 +169,11 @@ object EpfPdfWriter {
                 }
                 y += height
             }
+
+            // Keep the header with the first row, so a header is never left alone at the bottom of a page
+            val headerHeight = heightOf(wrapRow(table.headers, boldPaint), boldPaint)
+            val firstRowHeight = table.rows.firstOrNull()?.let { heightOf(wrapRow(it, bodyPaint), bodyPaint) } ?: 0f
+            makeRoom(headerHeight + firstRowHeight)
 
             drawRow(table.headers, boldPaint, header = true)
             table.rows.forEach { drawRow(it, bodyPaint, header = false) }
