@@ -35,6 +35,7 @@ import com.groupb.scpd.ui.proposal.ManageEventsRoute
 import com.groupb.scpd.ui.proposal.ProposalFormRoute
 import com.groupb.scpd.ui.scanner.PrepareScannerScreen
 import com.groupb.scpd.ui.scanner.ScanScreen
+import com.groupb.scpd.ui.scanner.ManualAttendanceScreen
 import com.groupb.scpd.ui.signin.SignInScreen
 import com.groupb.scpd.ui.signin.SignInViewModel
 import com.groupb.scpd.ui.team.EventTeamRoute
@@ -301,6 +302,17 @@ fun AppNavHost(
         composable(Routes.SCAN) { backStackEntry ->
             val eventId = backStackEntry.arguments?.getString("eventId").orEmpty()
             ScanScreen(
+                eventId = eventId,
+                onBack = { navController.popBackStack() },
+                onOpenManualAttendance = {
+                    navController.navigate(Routes.manualAttendanceRoute(eventId))
+                }
+            )
+        }
+
+        composable(Routes.MANUAL_ATTENDANCE) { backStackEntry ->
+            val eventId = backStackEntry.arguments?.getString("eventId").orEmpty()
+            ManualAttendanceScreen(
                 eventId = eventId,
                 onBack = { navController.popBackStack() }
             )

@@ -35,6 +35,7 @@ import com.groupb.scpd.domain.checkin.ScanResult
 fun ScanScreen(
     eventId: String,
     onBack: () -> Unit,
+    onOpenManualAttendance: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val viewModel: ScanViewModel = viewModel(
@@ -48,6 +49,7 @@ fun ScanScreen(
         onCodeInputChanged = viewModel::onCodeInputChanged,
         onVerifyClick = viewModel::verifyPastedCode,
         onRefreshRoster = viewModel::refreshRoster,
+        onOpenManualAttendance = onOpenManualAttendance,
         onSyncNow = viewModel::syncNow,
         onBack = onBack,
         modifier = modifier
@@ -61,6 +63,7 @@ fun ScanContent(
     onVerifyClick: () -> Unit,
     onBack: () -> Unit,
     onRefreshRoster: () -> Unit = {},
+    onOpenManualAttendance: () -> Unit = {},
     onSyncNow: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -185,6 +188,15 @@ fun ScanContent(
             }
         }
 
+        OutlinedButton(
+            onClick = onOpenManualAttendance,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("openManualCheckInButton")
+        ) {
+            Text("Manual Check-in (No Pass)")
+        }
+
         if (uiState.errorMessage != null) {
             Text(
                 text = uiState.errorMessage,
@@ -197,7 +209,8 @@ fun ScanContent(
             ScanResultBanner(
                 result = result,
                 isRefreshingRoster = uiState.isRefreshingRoster,
-                onRefreshRoster = onRefreshRoster
+                onRefreshRoster = onRefreshRoster,
+                onRequestManualReview = onOpenManualAttendance
             )
         }
 
@@ -254,7 +267,11 @@ fun ScanContent(
                                     style = MaterialTheme.typography.titleSmall
                                 )
                                 Text(
-                                    text = "ID: ${record.maskedId}",
+                                    text = if (record.method == "manual") {
+                                        "ID: ${record.maskedId} · Manual"
+                                    } else {
+                                        "ID: ${record.maskedId}"
+                                    },
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             }
@@ -285,7 +302,8 @@ private fun syncStateBadge(syncState: String): Pair<String, Color> = when (syncS
 private fun ScanResultBanner(
     result: ScanResult,
     isRefreshingRoster: Boolean,
-    onRefreshRoster: () -> Unit
+    onRefreshRoster: () -> Unit,
+    onRequestManualReview: () -> Unit
 ) {
     val (containerColor, title, details) = when (result) {
         is ScanResult.Valid -> Triple(
@@ -343,12 +361,20 @@ private fun ScanResultBanner(
 
             if (result is ScanResult.NotFound) {
                 Spacer(modifier = Modifier.height(10.dp))
-                OutlinedButton(
-                    onClick = onRefreshRoster,
-                    enabled = !isRefreshingRoster,
-                    modifier = Modifier.testTag("notFoundRefreshButton")
-                ) {
-                    Text(if (isRefreshingRoster) "Refreshing..." else "Refresh")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = onRefreshRoster,
+                        enabled = !isRefreshingRoster,
+                        modifier = Modifier.testTag("notFoundRefreshButton")
+                    ) {
+                        Text(if (isRefreshingRoster) "Refreshing..." else "Refresh")
+                    }
+                    Button(
+                        onClick = onRequestManualReview,
+                        modifier = Modifier.testTag("requestManualReviewButton")
+                    ) {
+                        Text("Request manual review")
+                    }
                 }
             }
         }
