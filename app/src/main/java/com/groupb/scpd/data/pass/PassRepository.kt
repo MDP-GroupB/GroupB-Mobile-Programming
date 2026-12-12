@@ -4,6 +4,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.groupb.scpd.domain.booking.Booking
+import com.groupb.scpd.domain.checkin.CheckInWindow
 import kotlinx.coroutines.tasks.await
 
 data class ActivePassBooking(
@@ -18,10 +19,14 @@ class PassRepository(
     fun currentUid(): String? = auth.currentUser?.uid
 
     /**
-     * Loads the user's upcoming/active confirmed booking (works offline via Firestore cache).
-     * Queries by userId only (no composite index required) and filters confirmed status in code.
+     * Loads all confirmed bookings for the user (works offline via Firestore cache),
+     * ordered so events with an currently open check-in window appear first, followed by
+     * upcoming events (soonest first), and finally closed/past events (most recent first).
      */
-    suspend fun loadActiveBooking(uid: String, nowMillis: Long = System.currentTimeMillis()): ActivePassBooking? {
+    suspend fun loadActiveBookings(
+        uid: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ): List<ActivePassBooking> {
         val snapshot = firestore.collectionGroup("bookings")
             .whereEqualTo("userId", uid)
             .get()
@@ -47,13 +52,44 @@ class PassRepository(
             ActivePassBooking(eventId = eventId, booking = booking)
         }
 
-        if (items.isEmpty()) return null
+        return prioritizeBookings(items, nowMillis)
+    }
 
-        val upcoming = items
-            .filter { it.booking.eventEnd == 0L || it.booking.eventEnd >= nowMillis }
-            .minByOrNull { it.booking.eventStart }
+    /** Convenience method returning the highest-priority confirmed booking, if any. */
+    suspend fun loadActiveBooking(
+        uid: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ): ActivePassBooking? = loadActiveBookings(uid, nowMillis).firstOrNull()
 
-        return upcoming ?: items.maxByOrNull { it.booking.eventStart }
+    companion object {
+        /**
+         * Orders confirmed bookings so a student with back-to-back events is never stuck
+         * viewing a closed check-in pass when their next event's check-in window is already open:
+         *  1. Check-in window currently open ([T-10m, T+30m)), earliest start first
+         *  2. Upcoming (check-in not yet opened, < T-10m), earliest start first
+         *  3. Check-in already closed (>= T+30m), most recent start first
+         */
+        internal fun prioritizeBookings(
+            items: List<ActivePassBooking>,
+            nowMillis: Long
+        ): List<ActivePassBooking> {
+            val openNow = mutableListOf<ActivePassBooking>()
+            val upcoming = mutableListOf<ActivePassBooking>()
+            val closed = mutableListOf<ActivePassBooking>()
+
+            for (item in items) {
+                val start = item.booking.eventStart
+                when {
+                    start > 0L && CheckInWindow.isOpen(start, nowMillis) -> openNow += item
+                    start <= 0L || nowMillis < CheckInWindow.opensAtMillis(start) -> upcoming += item
+                    else -> closed += item
+                }
+            }
+
+            return openNow.sortedBy { it.booking.eventStart } +
+                upcoming.sortedBy { it.booking.eventStart } +
+                closed.sortedByDescending { it.booking.eventStart }
+        }
     }
 }
 

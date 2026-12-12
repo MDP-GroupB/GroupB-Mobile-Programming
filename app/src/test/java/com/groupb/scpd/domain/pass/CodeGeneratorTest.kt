@@ -65,4 +65,27 @@ class CodeGeneratorTest {
         assertEquals(119, PassSeedManager.calculateSlot(opensAt + 200 * 20_000L, eventStart))
         assertTrue(PassSeedManager.remainingSecondsInSlot(opensAt + 5_000L, eventStart) in 1..20)
     }
+
+    @Test
+    fun `windowState gates pass display before T-10, during check-in, and after T+30`() {
+        val eventStart = 1_000_000_000L
+        val opensAt = eventStart - 10 * 60_000L
+        val closesAt = eventStart + 30 * 60_000L
+
+        assertEquals(
+            PassWindowState.BeforeWindow(opensAt),
+            PassSeedManager.windowState(opensAt - 1L, eventStart)
+        )
+
+        val openState = PassSeedManager.windowState(opensAt + 25_000L, eventStart)
+        assertTrue(openState is PassWindowState.Open)
+        openState as PassWindowState.Open
+        assertEquals(1, openState.slot)
+        assertEquals(15, openState.remainingSeconds)
+
+        assertEquals(
+            PassWindowState.Closed(closesAt),
+            PassSeedManager.windowState(closesAt, eventStart)
+        )
+    }
 }

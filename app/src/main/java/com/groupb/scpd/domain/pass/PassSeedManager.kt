@@ -9,6 +9,17 @@ data class GeneratedPassMaterial(
     val slotHashes: List<String>
 )
 
+sealed interface PassWindowState {
+    /** Check-in has not opened yet (< T-10m). QR tokens must not be revealed early. */
+    data class BeforeWindow(val opensAtMillis: Long) : PassWindowState
+
+    /** Check-in is currently open ([T-10m, T+30m)). Safe to display live rotating QR token. */
+    data class Open(val slot: Int, val remainingSeconds: Int) : PassWindowState
+
+    /** Check-in has closed (>= T+30m). */
+    data class Closed(val closedAtMillis: Long) : PassWindowState
+}
+
 object PassSeedManager {
 
     private val secureRandom = SecureRandom()
@@ -50,5 +61,20 @@ object PassSeedManager {
         val elapsedIntoSlot = elapsedMillis % CheckInSlot.SLOT_DURATION_MILLIS
         val remainingMillis = CheckInSlot.SLOT_DURATION_MILLIS - elapsedIntoSlot
         return ((remainingMillis + 999L) / 1000L).toInt().coerceIn(1, CheckInSlot.SLOT_DURATION_SECONDS.toInt())
+    }
+
+    /** Evaluates whether the pass check-in window is not open yet, currently live, or closed. */
+    fun windowState(nowMillis: Long, eventStartMillis: Long): PassWindowState {
+        val opensAt = CheckInWindow.opensAtMillis(eventStartMillis)
+        val closesAt = CheckInWindow.closesAtMillis(eventStartMillis)
+        return when {
+            nowMillis < opensAt -> PassWindowState.BeforeWindow(opensAt)
+            nowMillis >= closesAt -> PassWindowState.Closed(closesAt)
+            else -> {
+                val slot = CheckInSlot.slotIndexFor(opensAt, nowMillis) ?: 0
+                val remaining = remainingSecondsInSlot(nowMillis, eventStartMillis)
+                PassWindowState.Open(slot = slot, remainingSeconds = remaining)
+            }
+        }
     }
 }

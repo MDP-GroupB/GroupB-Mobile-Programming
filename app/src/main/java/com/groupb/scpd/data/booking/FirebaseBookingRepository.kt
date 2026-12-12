@@ -3,6 +3,7 @@ package com.groupb.scpd.data.booking
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.CancellationException
 
@@ -145,7 +146,17 @@ class FirebaseBookingRepository(
                     uid = uid
                 )
 
-            db.runTransaction { transaction ->
+            // Save the secret seed BEFORE running the Firestore transaction so that if the process
+            // dies right after server commit, the student is never locked out of their pass.
+            val previousSeed = seedStore.getSeed(uid, eventId)
+            seedStore.saveSeed(
+                uid = uid,
+                eventId = eventId,
+                seed = passMaterial.seed
+            )
+
+            try {
+                db.runTransaction { transaction ->
 
                 // Read all documents before writing.
                 val eventDoc = transaction.get(eventRef)
@@ -311,12 +322,22 @@ class FirebaseBookingRepository(
                     "bookedCount",
                     bookedCount + 1
                 )
-            }.await()
-            seedStore.saveSeed(
-                uid = uid,
-                eventId = eventId,
-                seed = passMaterial.seed
-            )
+                }.await()
+            } catch (txError: Exception) {
+                // Roll back the staged seed on definitive rejections (leaving it intact on ambiguous
+                // UNAVAILABLE/DEADLINE_EXCEEDED errors where the server might still have committed).
+                val isAmbiguousNetworkError = txError is FirebaseFirestoreException &&
+                    (txError.code == FirebaseFirestoreException.Code.UNAVAILABLE ||
+                        txError.code == FirebaseFirestoreException.Code.DEADLINE_EXCEEDED)
+                if (!isAmbiguousNetworkError) {
+                    if (previousSeed != null) {
+                        seedStore.saveSeed(uid = uid, eventId = eventId, seed = previousSeed)
+                    } else {
+                        seedStore.removeSeed(uid = uid, eventId = eventId)
+                    }
+                }
+                throw txError
+            }
             Result.success(Unit)
 
         } catch (e: CancellationException) {
@@ -438,6 +459,7 @@ class FirebaseBookingRepository(
                 )
             }.await()
 
+            seedStore.removeSeed(uid = uid, eventId = eventId)
             Result.success(Unit)
 
         } catch (e: CancellationException) {
