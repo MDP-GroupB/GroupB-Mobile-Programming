@@ -31,6 +31,7 @@ fun HomeScreen(
     onReviewer: () -> Unit = {},
     onManageEvents: () -> Unit,
     onScanner: () -> Unit,
+    onNotificationSettings: () -> Unit = {},
     onSignOut: () -> Unit,
 ) {
     Column(
@@ -63,6 +64,10 @@ fun HomeScreen(
             }
             if (canReview) {
                 Button(onClick = onReviewer, modifier = Modifier.fillMaxWidth()) { Text("Reviewer queue") }
+            }
+            // Area A (S13): event reminders on or off, and 1 hour or 1 day before
+            OutlinedButton(onClick = onNotificationSettings, modifier = Modifier.fillMaxWidth()) {
+                Text("Notification settings")
             }
         }
         OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text("Sign out") }

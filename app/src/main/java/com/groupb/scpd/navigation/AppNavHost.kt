@@ -29,6 +29,7 @@ import com.groupb.scpd.ui.booking.MyBookingsViewModel
 import com.groupb.scpd.ui.home.HomeScreen
 import com.groupb.scpd.ui.home.HomeViewModel
 import com.groupb.scpd.ui.pass.PassScreen
+import com.groupb.scpd.ui.reminder.NotificationSettingsRoute
 import com.groupb.scpd.ui.pass.PointsAndStatusScreen
 import com.groupb.scpd.ui.pass.ReviewerScreen
 import com.groupb.scpd.ui.proposal.ManageEventsRoute
@@ -133,11 +134,18 @@ fun AppNavHost(
                     onScanner = {
                         navController.navigate(Routes.SCANNER_HOME)
                     },
+                    onNotificationSettings = {
+                        navController.navigate(Routes.NOTIFICATION_SETTINGS)
+                    },
                     onSignOut = {
                         signInViewModel.signOut()
                     }
                 )
             }
+        }
+
+        composable(Routes.NOTIFICATION_SETTINGS) {   // Area A: event reminders (S13)
+            NotificationSettingsRoute(onBack = { navController.popBackStack() })
         }
 
         composable(Routes.MY_BOOKINGS) {
@@ -210,7 +218,7 @@ fun AppNavHost(
                 )
             }
 
-           else {
+            else {
                 EventDetailsScreen(
                     event = event,
 
