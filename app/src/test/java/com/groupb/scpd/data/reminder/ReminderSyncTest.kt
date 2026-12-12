@@ -67,11 +67,12 @@ class ReminderSyncTest {
         assertEquals(1, scheduler.calls)   // the offline refresh changed nothing
     }
 
-    @Test fun `sign-out removes reminders and turns the settings off`() = runTest {
-        settings.settings.value = ReminderSettings(enabled = true, lead = ReminderLead.ONE_DAY)
+    @Test fun `sign-out removes reminders but keeps the account's settings`() = runTest {
+        val mine = ReminderSettings(enabled = true, lead = ReminderLead.ONE_DAY)
+        settings.settings.value = mine
         sync.refresh()
-        sync.clearAll()
+        sync.onSignOut()
         assertTrue(scheduler.booked.isEmpty())
-        assertEquals(ReminderSettings(), settings.settings.value)
+        assertEquals(mine, settings.settings.value)   // back when the same student signs in again
     }
 }

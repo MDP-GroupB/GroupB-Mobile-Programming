@@ -35,9 +35,11 @@ class ReminderSync(
         scheduler.replaceAll(ReminderRules.plan(bookings, current, time), current.lead, time)
     }
 
-    /** On sign-out: no reminders left, and the settings go back to off for the next person on this phone. */
-    suspend fun clearAll() {
+    /**
+     * On sign-out: removes every reminder job, so the next person on this phone gets none of them.
+     * The settings stay saved under this account, so they come back when the same student signs in again.
+     */
+    fun onSignOut() {
         scheduler.cancelAll()
-        settings.clear()
     }
 }

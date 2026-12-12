@@ -97,8 +97,10 @@ class AppContainer(context: Context) {
     /** Area A: decides whether Home shows Committee tools and Reviewer queue. */
     val scanAccessRepository: ScanAccessRepository by lazy { FirestoreScanAccessRepository() }
 
-    /** Area A: the student's reminder settings (S13), kept in DataStore. */
-    val reminderSettings: ReminderSettingsRepository by lazy { DataStoreReminderSettingsRepository(appContext) }
+    /** Area A: the signed-in student's reminder settings (S13), kept in DataStore per account. */
+    val reminderSettings: ReminderSettingsRepository by lazy {
+        DataStoreReminderSettingsRepository(appContext, currentUserId)
+    }
 
     /** Area A: keeps the reminder jobs in step with the student's bookings and settings (S13). */
     val reminderSync: ReminderSync by lazy {
@@ -112,6 +114,6 @@ class AppContainer(context: Context) {
     /** Area A: run on sign-out so the next user on this phone starts clean (SQA fix). */
     val clearLocalDataOnSignOut: suspend () -> Unit = {
         scannerDatabase.scannerDao().clearDownloadedRosters()
-        reminderSync.clearAll()   // no reminders or reminder settings left for the next person
+        reminderSync.onSignOut()   // no reminders left for the next person; settings stay with the account
     }
 }

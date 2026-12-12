@@ -16,8 +16,4 @@ class FakeReminderSettingsRepository(initial: ReminderSettings = ReminderSetting
     override suspend fun setLead(lead: ReminderLead) {
         settings.value = settings.value.copy(lead = lead)
     }
-
-    override suspend fun clear() {
-        settings.value = ReminderSettings()
-    }
 }

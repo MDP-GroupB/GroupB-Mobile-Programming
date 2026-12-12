@@ -19,44 +19,47 @@ import java.io.IOException
 // (Storage lecture: two DataStore objects on the same file throw an exception).
 private val Context.reminderSettingsStore: DataStore<Preferences> by preferencesDataStore(name = "reminder_settings")
 
-/** The student's Notification settings. An interface, so ViewModel tests can use a fake. */
+/** The signed-in student's Notification settings. An interface, so ViewModel tests can use a fake. */
 interface ReminderSettingsRepository {
-    /** The current settings, and every change to them. */
+    /** The current settings of whoever is signed in, and every change to them. */
     val settings: Flow<ReminderSettings>
     suspend fun setEnabled(enabled: Boolean)
     suspend fun setLead(lead: ReminderLead)
-    /** Back to the defaults (off), used on sign-out so the next person on this phone starts fresh. */
-    suspend fun clear()
 }
 
-/** Keeps the settings in Preferences DataStore (Storage lecture, "Reading and writing settings"). */
-class DataStoreReminderSettingsRepository(context: Context) : ReminderSettingsRepository {
+/**
+ * Keeps the settings in Preferences DataStore (Storage lecture, "Reading and writing settings").
+ * Each account has its own keys on this phone (e.g. "reminders_enabled_<uid>"), so a student who
+ * signs out and back in gets their choice back, while someone else on the same phone starts with
+ * reminders off.
+ */
+class DataStoreReminderSettingsRepository(
+    context: Context,
+    private val currentUserId: () -> String?,
+) : ReminderSettingsRepository {
 
     private val store = context.applicationContext.reminderSettingsStore
 
-    private object Keys {
-        val ENABLED = booleanPreferencesKey("reminders_enabled")
-        val LEAD = stringPreferencesKey("reminder_lead")   // the ReminderLead name, e.g. "ONE_HOUR"
-    }
+    private fun enabledKey(uid: String) = booleanPreferencesKey("reminders_enabled_$uid")
+    private fun leadKey(uid: String) = stringPreferencesKey("reminder_lead_$uid")   // the ReminderLead name, e.g. "ONE_HOUR"
 
     override val settings: Flow<ReminderSettings> = store.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }   // unreadable file: use the defaults
         .map { p ->
+            val uid = currentUserId() ?: return@map ReminderSettings()   // signed out: defaults
             ReminderSettings(
-                enabled = p[Keys.ENABLED] ?: false,
-                lead = ReminderLead.entries.find { it.name == p[Keys.LEAD] } ?: ReminderLead.ONE_HOUR,
+                enabled = p[enabledKey(uid)] ?: false,
+                lead = ReminderLead.entries.find { it.name == p[leadKey(uid)] } ?: ReminderLead.ONE_HOUR,
             )
         }
 
     override suspend fun setEnabled(enabled: Boolean) {
-        store.edit { it[Keys.ENABLED] = enabled }
+        val uid = currentUserId() ?: return   // nothing to save without an account
+        store.edit { it[enabledKey(uid)] = enabled }
     }
 
     override suspend fun setLead(lead: ReminderLead) {
-        store.edit { it[Keys.LEAD] = lead.name }
-    }
-
-    override suspend fun clear() {
-        store.edit { it.clear() }
+        val uid = currentUserId() ?: return
+        store.edit { it[leadKey(uid)] = lead.name }
     }
 }
