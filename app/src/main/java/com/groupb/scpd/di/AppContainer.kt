@@ -22,6 +22,9 @@ import com.groupb.scpd.data.scanner.PostCutoffSyncWorker
 import com.groupb.scpd.data.scanner.ScannerRepository
 import com.groupb.scpd.data.team.FirestoreTeamRepository
 import com.groupb.scpd.data.team.TeamRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import java.io.File
 import com.groupb.scpd.data.booking.BookingRepository
 import com.groupb.scpd.data.booking.FirebaseBookingRepository
@@ -30,6 +33,10 @@ import com.groupb.scpd.data.booking.FirebaseBookingRepository
 /** Creates every repository once. Each area adds its own line here. Uses the application context only. */
 class AppContainer(context: Context) {
     private val appContext: Context = context.applicationContext   // never an Activity (Storage lecture)
+
+    /** Application-lifetime IO scope for short fire-and-forget clean-up/flush work. */
+    val appIoScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     val authRepository: AuthRepository by lazy { FirebaseAuthRepository() }
     // Area B: Booking
     val bookingRepository: BookingRepository by lazy {

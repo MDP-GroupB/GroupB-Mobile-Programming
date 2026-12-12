@@ -40,12 +40,19 @@ class ManageEventsViewModelTest {
     }
 
     @Test fun `includes forms kept only on this phone`() = runTest {
-        store.save("p9", ProposalDraft(title = "Arduino Night"))
+        store.save("robotics-club", "p9", ProposalDraft(title = "Arduino Night"))
         val vm = ManageEventsViewModel(repo, store, exporter)
         vm.start("robotics-club")
         val row = vm.state.value.proposals.single()
         assertEquals("Arduino Night", row.title)
         assertTrue(row.onThisPhoneOnly)
+    }
+
+    @Test fun `another club never sees phone-only drafts saved by a different club`() = runTest {
+        store.save("robotics-club", "p9", ProposalDraft(title = "Robotics Secret Draft"))
+        val vm = ManageEventsViewModel(repo, store, exporter)
+        vm.start("chess-club")
+        assertTrue(vm.state.value.proposals.isEmpty())
     }
 
     @Test fun `updates live when the office decides`() = runTest {
@@ -58,7 +65,7 @@ class ManageEventsViewModelTest {
 
     // New: deleting a draft that only exists on this phone.
     @Test fun `deleting a phone-only draft removes it from the list`() = runTest {
-        store.save("p9", ProposalDraft(title = "Arduino Night"))
+        store.save("robotics-club", "p9", ProposalDraft(title = "Arduino Night"))
         val vm = ManageEventsViewModel(repo, store, exporter)
         vm.start("robotics-club")
         vm.deleteDraft(vm.state.value.proposals.single())
@@ -78,7 +85,7 @@ class ManageEventsViewModelTest {
 
     @Test fun `offline still shows the forms saved on this phone`() = runTest {
         repo.offline = true
-        store.save("p9", ProposalDraft(title = "Arduino Night"))
+        store.save("robotics-club", "p9", ProposalDraft(title = "Arduino Night"))
         val vm = ManageEventsViewModel(repo, store, exporter)
         vm.start("robotics-club")
         assertEquals(ManageEventsViewModel.MSG_OFFLINE, vm.state.value.message)

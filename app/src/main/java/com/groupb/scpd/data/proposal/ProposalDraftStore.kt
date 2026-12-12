@@ -24,42 +24,49 @@ class ProposalDraftStore(
     private val json = Json { ignoreUnknownKeys = true }
     private val mutex = Mutex()   // one file operation at a time, so fast typing can't race on the temp file
 
-    private fun fileFor(id: String) = File(folder, "proposal_$id.json")
+    private fun clubFolder(clubId: String): File {
+        val safeClubId = clubId.trim().replace(Regex("[^A-Za-z0-9_-]"), "_")
+        require(safeClubId.isNotEmpty()) { "clubId cannot be blank" }
+        return File(folder, safeClubId)
+    }
 
-    /** Saves the form. Writes a temporary file first, then swaps it in, so a crash never leaves half a file. */
-    suspend fun save(id: String, draft: ProposalDraft): Unit = withContext(io) {
+    private fun fileFor(clubId: String, id: String) = File(clubFolder(clubId), "proposal_$id.json")
+
+    /** Saves the form under its club folder. Writes a temp file first, then swaps it in atomically. */
+    suspend fun save(clubId: String, id: String, draft: ProposalDraft): Unit = withContext(io) {
         mutex.withLock {
-            folder.mkdirs()
-            val temp = File(folder, "proposal_$id.json.tmp")
+            val dir = clubFolder(clubId)
+            dir.mkdirs()
+            val temp = File(dir, "proposal_$id.json.tmp")
             temp.writeText(json.encodeToString(ProposalDraft.serializer(), draft))
             Files.move(
-                temp.toPath(), fileFor(id).toPath(),
+                temp.toPath(), fileFor(clubId, id).toPath(),
                 StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE,
             )
         }
     }
 
-    /** Reads the saved form, or null if there is none (or the file is damaged). */
-    suspend fun load(id: String): ProposalDraft? = withContext(io) {
+    /** Reads the saved form for this club, or null if there is none (or the file is damaged). */
+    suspend fun load(clubId: String, id: String): ProposalDraft? = withContext(io) {
         mutex.withLock {
-            val file = fileFor(id)
+            val file = fileFor(clubId, id)
             if (!file.exists()) return@withLock null
             runCatching { json.decodeFromString(ProposalDraft.serializer(), file.readText()) }.getOrNull()
         }
     }
 
-    /** Deletes the saved form, e.g. after it is submitted. */
-    suspend fun clear(id: String) = withContext(io) {
+    /** Deletes the saved form for this club, e.g. after it is submitted. */
+    suspend fun clear(clubId: String, id: String) = withContext(io) {
         mutex.withLock {
-            fileFor(id).delete()
+            fileFor(clubId, id).delete()
             Unit
         }
     }
 
-    /** The ids of every unfinished form on this phone, so the app can offer "Continue". */
-    suspend fun savedIds(): List<String> = withContext(io) {
+    /** The ids of every unfinished form saved on this phone for this club only. */
+    suspend fun savedIds(clubId: String): List<String> = withContext(io) {
         mutex.withLock {
-            folder.listFiles().orEmpty()
+            clubFolder(clubId).listFiles().orEmpty()
                 .map { it.name }
                 .filter { it.startsWith("proposal_") && it.endsWith(".json") }
                 .map { it.removePrefix("proposal_").removeSuffix(".json") }
