@@ -1,0 +1,71 @@
+package com.groupb.scpd.ui.reminder
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+
+/**
+ * The banner at the top of Home. Shown only when the student turned reminders on but the phone
+ * will not show them. A banner, not a pop-up, so it never blocks Home; ✕ hides it until the
+ * app is opened again, and it disappears by itself once notifications are back on.
+ */
+@Composable
+fun ReminderBannerHost(remindersOn: Boolean) {
+    val context = LocalContext.current
+    val allowed = rememberCanShowReminders()
+    var dismissed by rememberSaveable { mutableStateOf(false) }
+    val askPermission = rememberNotificationPermissionRequest { /* re-checked when Home is shown again */ }
+
+    if (remindersOn && !allowed && !dismissed) {
+        ReminderBanner(
+            onTurnOn = { turnOnNotifications(context, askPermission) },
+            onDismiss = { dismissed = true },
+        )
+    }
+}
+
+/** How the banner looks: draws only, passes taps up. */
+@Composable
+fun ReminderBanner(onTurnOn: () -> Unit, onDismiss: () -> Unit) {
+    OutlinedCard(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+    ) {
+        Column(
+            modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 8.dp, bottom = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            // A short headline first, so the point is clear at a glance; the details and the way out below
+            Text(
+                "You won't get event reminders",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+            )
+            Text(
+                "Notifications are off for SCPD. Turn them on, or switch reminders off in " +
+                        "Notification settings if you don't need them.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onDismiss) { Text("Not now") }
+                TextButton(onClick = onTurnOn) { Text("Turn on") }
+            }
+        }
+    }
+}

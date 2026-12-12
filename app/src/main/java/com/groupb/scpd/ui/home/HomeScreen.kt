@@ -33,12 +33,14 @@ fun HomeScreen(
     onScanner: () -> Unit,
     onNotificationSettings: () -> Unit = {},
     onSignOut: () -> Unit,
+    banner: @Composable () -> Unit = {},   // Area A: the "notifications are off" banner, shown only when needed
 ) {
     Column(
         modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        banner()
         Text("Welcome, ${profile.name}", style = MaterialTheme.typography.headlineSmall)
         if (profile.isAdmin) {
             // Admin has no app screens: approvals and roles are done in the Firebase console.

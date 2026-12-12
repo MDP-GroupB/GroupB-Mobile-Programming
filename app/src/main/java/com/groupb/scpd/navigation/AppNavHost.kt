@@ -29,7 +29,10 @@ import com.groupb.scpd.ui.booking.MyBookingsViewModel
 import com.groupb.scpd.ui.home.HomeScreen
 import com.groupb.scpd.ui.home.HomeViewModel
 import com.groupb.scpd.ui.pass.PassScreen
+import com.groupb.scpd.data.reminder.ReminderWorker
+import com.groupb.scpd.ui.reminder.HomeRemindersViewModel
 import com.groupb.scpd.ui.reminder.NotificationSettingsRoute
+import com.groupb.scpd.ui.reminder.ReminderBannerHost
 import com.groupb.scpd.ui.pass.PointsAndStatusScreen
 import com.groupb.scpd.ui.pass.ReviewerScreen
 import com.groupb.scpd.ui.proposal.ManageEventsRoute
@@ -43,7 +46,9 @@ import com.groupb.scpd.ui.team.EventTeamRoute
 
 @Composable
 fun AppNavHost(
-    navController: NavHostController = rememberNavController()
+    navController: NavHostController = rememberNavController(),
+    openRequest: String? = null,        // Area A: set when the app was opened by tapping a reminder
+    onOpenRequestHandled: () -> Unit = {},
 ) {
     val signInViewModel: SignInViewModel =
         viewModel(factory = SignInViewModel.Factory)
@@ -104,6 +109,21 @@ fun AppNavHost(
                 val homeState by homeViewModel.state.collectAsStateWithLifecycle()
                 LaunchedEffect(profile) { homeViewModel.start(profile) }
 
+                // Area A (S13): every time Home is shown (e.g. back from booking or cancelling),
+                // bring the reminder jobs in line with the student's bookings
+                val homeRemindersViewModel: HomeRemindersViewModel =
+                    viewModel(factory = HomeRemindersViewModel.Factory)
+                val remindersOn by homeRemindersViewModel.remindersOn.collectAsStateWithLifecycle()
+                LaunchedEffect(profile) { homeRemindersViewModel.refresh() }
+
+                // Area A (S13): a tapped reminder opens My bookings, where the student opens the pass
+                LaunchedEffect(openRequest) {
+                    if (openRequest == ReminderWorker.OPEN_MY_BOOKINGS) {
+                        onOpenRequestHandled()
+                        navController.navigate(Routes.MY_BOOKINGS)
+                    }
+                }
+
 
                 HomeScreen(
                     profile = profile,
@@ -139,7 +159,8 @@ fun AppNavHost(
                     },
                     onSignOut = {
                         signInViewModel.signOut()
-                    }
+                    },
+                    banner = { ReminderBannerHost(remindersOn) },
                 )
             }
         }

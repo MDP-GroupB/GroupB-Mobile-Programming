@@ -1,14 +1,5 @@
 package com.groupb.scpd.ui.reminder
 
-import android.Manifest
-import android.app.NotificationManager
-import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
-import android.provider.Settings
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -29,10 +20,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,13 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.groupb.scpd.data.reminder.ReminderNotifications
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.groupb.scpd.domain.reminder.ReminderLead
 
@@ -58,32 +41,11 @@ fun NotificationSettingsRoute(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
+    val notificationsAllowed = rememberCanShowReminders()
 
-    // Android does not tell the app when notifications are switched off in Settings, so check
-    // every time this screen is shown, including when the student comes back from Settings
-    // (same pattern as the camera permission check in ScanScreen).
-    var notificationsAllowed by remember { mutableStateOf(canShowReminders(context)) }
-    DisposableEffect(lifecycleOwner, context) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) notificationsAllowed = canShowReminders(context)
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    // Android 13+: ask at a meaningful moment, here when the student turns reminders on
-    // (Concurrency and Services lecture, "Channels and the notification permission")
-    val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    // Asked at a meaningful moment, when the student turns reminders on (Concurrency and Services lecture)
+    val askPermission = rememberNotificationPermissionRequest { granted ->
         if (granted) viewModel.setEnabled(true) else viewModel.onPermissionDenied()
-    }
-
-    // Opens SCPD's own page in the phone's notification settings
-    val openNotificationSettings = {
-        context.startActivity(
-            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
-        )
     }
 
     // Like a maps app asking for location: if reminders are on but the phone won't show them,
@@ -97,9 +59,7 @@ fun NotificationSettingsRoute(
             confirmButton = {
                 TextButton(onClick = {
                     popUpDismissed = true
-                    // Android's own "Allow notifications?" box when it can be shown; otherwise the settings page
-                    if (needsNotificationPermission(context)) askPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    else openNotificationSettings()
+                    turnOnNotifications(context, askPermission)
                 }) { Text("Turn on") }
             },
             dismissButton = { TextButton(onClick = { popUpDismissed = true }) { Text("Not now") } },
@@ -109,35 +69,14 @@ fun NotificationSettingsRoute(
     NotificationSettingsScreen(
         state = state,
         onToggle = { on ->
-            if (on && needsNotificationPermission(context)) {
-                askPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-            } else {
-                viewModel.setEnabled(on)
-            }
+            if (on && needsNotificationPermission(context)) askPermission() else viewModel.setEnabled(on)
         },
         onLead = viewModel::setLead,
         notificationsAllowed = notificationsAllowed,
-        onOpenNotificationSettings = openNotificationSettings,
+        onOpenNotificationSettings = { openNotificationSettings(context) },
         onBack = onBack,
     )
 }
-
-/**
- * True when this phone will actually show our reminders: notifications are allowed for SCPD
- * (on Android 13+ that is the permission) and the "Event reminders" category is not switched off.
- */
-private fun canShowReminders(context: Context): Boolean {
-    if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
-    val channel = context.getSystemService(NotificationManager::class.java)
-        .getNotificationChannel(ReminderNotifications.CHANNEL_ID)
-    return channel == null || channel.importance != NotificationManager.IMPORTANCE_NONE
-}
-
-/** True on Android 13+ when the student has not allowed notifications yet. */
-private fun needsNotificationPermission(context: Context): Boolean =
-    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
 
 /** Figure 16: reminders on or off, and when they arrive. Draws the state and passes taps up. */
 @Composable
