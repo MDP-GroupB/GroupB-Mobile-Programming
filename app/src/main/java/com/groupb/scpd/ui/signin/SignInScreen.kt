@@ -33,6 +33,11 @@ fun SignInScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text("s-CPD", style = MaterialTheme.typography.headlineMedium)
+        if (state.restoringSession) {
+            CircularProgressIndicator()
+            Text("Restoring session…")
+            return@Column
+        }
         Text("Sign in with your university account")
         OutlinedTextField(
             value = state.email,

@@ -21,6 +21,7 @@ data class SignInUiState(
     val email: String = "",
     val password: String = "",
     val loading: Boolean = false,
+    val restoringSession: Boolean = false,
     val error: String? = null,
     val profile: UserProfile? = null,   // set when sign-in succeeds
     val pendingUploadsBeforeSignOut: Int? = null, // non-null when warning the user about unsynced scans
@@ -37,6 +38,39 @@ class SignInViewModel(
     private val _state = MutableStateFlow(SignInUiState())
     val state: StateFlow<SignInUiState> = _state.asStateFlow()
 
+    private var sessionRestoreAttempted = false
+
+    /**
+     * Restores an already-signed-in Firebase session once at app start (including offline from cache)
+     * so process death at an offline venue does not lock students or scanners out.
+     */
+    fun restoreSessionIfNeeded() {
+        if (sessionRestoreAttempted || _state.value.profile != null) return
+        sessionRestoreAttempted = true
+        _state.update { it.copy(restoringSession = true) }
+        viewModelScope.launch {
+            val restored = try {
+                repository.restoreSession()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            _state.update {
+                it.copy(
+                    restoringSession = false,
+                    profile = it.profile ?: restored,
+                )
+            }
+            if (restored != null) {
+                val pending = runCatching { countPendingUploads() }.getOrDefault(0)
+                if (pending > 0) {
+                    enqueuePendingUploads()
+                }
+            }
+        }
+    }
+
     fun onEmailChange(value: String) = _state.update { it.copy(email = value, error = null) }
     fun onPasswordChange(value: String) = _state.update { it.copy(password = value, error = null) }
 
@@ -47,6 +81,7 @@ class SignInViewModel(
             _state.update { it.copy(error = MSG_WRONG_DETAILS) }
             return
         }
+        sessionRestoreAttempted = true
         _state.update { it.copy(loading = true, error = null) }
         viewModelScope.launch {
             try {

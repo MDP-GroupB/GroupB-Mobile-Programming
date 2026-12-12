@@ -138,4 +138,33 @@ class SignInViewModelTest {
         vmWithPending.signIn()
         assertEquals(1, enqueueCalls)
     }
+
+    @Test
+    fun `restoreSessionIfNeeded restores persisted profile once and resumes pending uploads`() = runTest {
+        var enqueueCalls = 0
+        repo.restoredProfileToReturn = repo.profileToReturn
+        val restoringVm = SignInViewModel(
+            repository = repo,
+            countPendingUploads = { 1 },
+            enqueuePendingUploads = { enqueueCalls++ }
+        )
+
+        restoringVm.restoreSessionIfNeeded()
+        restoringVm.restoreSessionIfNeeded()   // idempotent
+
+        assertEquals(1, repo.restoreSessionCalls)
+        assertEquals(repo.profileToReturn, restoringVm.state.value.profile)
+        assertFalse(restoringVm.state.value.restoringSession)
+        assertEquals(1, enqueueCalls)
+    }
+
+    @Test
+    fun `restoreSessionIfNeeded leaves user on sign-in screen when no session exists`() = runTest {
+        repo.restoredProfileToReturn = null
+        vm.restoreSessionIfNeeded()
+
+        assertEquals(1, repo.restoreSessionCalls)
+        assertNull(vm.state.value.profile)
+        assertFalse(vm.state.value.restoringSession)
+    }
 }

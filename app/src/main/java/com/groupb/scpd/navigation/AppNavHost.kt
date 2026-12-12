@@ -50,6 +50,10 @@ fun AppNavHost(
     val signInState by signInViewModel.state.collectAsStateWithLifecycle()
     val profile = signInState.profile
 
+    LaunchedEffect(Unit) {
+        signInViewModel.restoreSessionIfNeeded()
+    }
+
     val app = LocalContext.current.applicationContext as ScpdApp
 
     val bookingRepository = remember(app) {
