@@ -29,10 +29,11 @@ import com.groupb.scpd.ui.booking.MyBookingsViewModel
 import com.groupb.scpd.ui.home.HomeScreen
 import com.groupb.scpd.ui.home.HomeViewModel
 import com.groupb.scpd.ui.pass.PassScreen
+import com.groupb.scpd.data.model.isAdmin
 import com.groupb.scpd.data.reminder.ReminderWorker
 import com.groupb.scpd.ui.reminder.HomeRemindersViewModel
 import com.groupb.scpd.ui.reminder.NotificationSettingsRoute
-import com.groupb.scpd.ui.reminder.ReminderBannerHost
+import com.groupb.scpd.ui.reminder.RemindersOnHome
 import com.groupb.scpd.ui.pass.PointsAndStatusScreen
 import com.groupb.scpd.ui.pass.ReviewerScreen
 import com.groupb.scpd.ui.proposal.ManageEventsRoute
@@ -113,7 +114,7 @@ fun AppNavHost(
                 // bring the reminder jobs in line with the student's bookings
                 val homeRemindersViewModel: HomeRemindersViewModel =
                     viewModel(factory = HomeRemindersViewModel.Factory)
-                val remindersOn by homeRemindersViewModel.remindersOn.collectAsStateWithLifecycle()
+                val remindersState by homeRemindersViewModel.state.collectAsStateWithLifecycle()
                 LaunchedEffect(profile) { homeRemindersViewModel.refresh() }
 
                 // Area A (S13): a tapped reminder opens My bookings, where the student opens the pass
@@ -160,7 +161,16 @@ fun AppNavHost(
                     onSignOut = {
                         signInViewModel.signOut()
                     },
-                    banner = { ReminderBannerHost(remindersOn) },
+                    banner = {
+                        // Admins have no bookings, so no reminder prompt or banner
+                        if (!profile.isAdmin) {
+                            RemindersOnHome(
+                                state = remindersState,
+                                onTurnOn = homeRemindersViewModel::turnOnReminders,
+                                onDismissPrompt = homeRemindersViewModel::dismissPrompt,
+                            )
+                        }
+                    },
                 )
             }
         }

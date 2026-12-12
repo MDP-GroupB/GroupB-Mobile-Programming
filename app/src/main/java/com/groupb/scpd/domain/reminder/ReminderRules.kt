@@ -8,10 +8,15 @@ enum class ReminderLead(val millis: Long, val label: String, val phrase: String)
     ONE_DAY(24 * 60 * 60 * 1000L, "1 day before", "in 1 day"),
 }
 
-/** The student's Notification settings. Off by default: reminders start only when the student turns them on. */
+/**
+ * The student's Notification settings. Off by default: reminders start only when the student turns them on.
+ * `promptSeen` is true once the student answered the one-time "Never miss an event" prompt on Home,
+ * or made any choice in Notification settings, so the prompt is never shown again.
+ */
 data class ReminderSettings(
     val enabled: Boolean = false,
     val lead: ReminderLead = ReminderLead.ONE_HOUR,
+    val promptSeen: Boolean = false,
 )
 
 /** One reminder to schedule: which booked event, and when to show it. */

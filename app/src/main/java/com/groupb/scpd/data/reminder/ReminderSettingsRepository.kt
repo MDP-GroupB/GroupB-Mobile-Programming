@@ -23,8 +23,11 @@ private val Context.reminderSettingsStore: DataStore<Preferences> by preferences
 interface ReminderSettingsRepository {
     /** The current settings of whoever is signed in, and every change to them. */
     val settings: Flow<ReminderSettings>
+    /** Turns reminders on or off. Any choice also counts as having seen the Home prompt. */
     suspend fun setEnabled(enabled: Boolean)
     suspend fun setLead(lead: ReminderLead)
+    /** "Not now" on the Home prompt: never show it again for this account. */
+    suspend fun markPromptSeen()
 }
 
 /**
@@ -42,6 +45,7 @@ class DataStoreReminderSettingsRepository(
 
     private fun enabledKey(uid: String) = booleanPreferencesKey("reminders_enabled_$uid")
     private fun leadKey(uid: String) = stringPreferencesKey("reminder_lead_$uid")   // the ReminderLead name, e.g. "ONE_HOUR"
+    private fun promptSeenKey(uid: String) = booleanPreferencesKey("reminder_prompt_seen_$uid")
 
     override val settings: Flow<ReminderSettings> = store.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }   // unreadable file: use the defaults
@@ -50,16 +54,25 @@ class DataStoreReminderSettingsRepository(
             ReminderSettings(
                 enabled = p[enabledKey(uid)] ?: false,
                 lead = ReminderLead.entries.find { it.name == p[leadKey(uid)] } ?: ReminderLead.ONE_HOUR,
+                promptSeen = p[promptSeenKey(uid)] ?: false,
             )
         }
 
     override suspend fun setEnabled(enabled: Boolean) {
         val uid = currentUserId() ?: return   // nothing to save without an account
-        store.edit { it[enabledKey(uid)] = enabled }
+        store.edit {
+            it[enabledKey(uid)] = enabled
+            it[promptSeenKey(uid)] = true   // the student has decided, so the Home prompt is not needed
+        }
     }
 
     override suspend fun setLead(lead: ReminderLead) {
         val uid = currentUserId() ?: return
         store.edit { it[leadKey(uid)] = lead.name }
+    }
+
+    override suspend fun markPromptSeen() {
+        val uid = currentUserId() ?: return
+        store.edit { it[promptSeenKey(uid)] = true }
     }
 }

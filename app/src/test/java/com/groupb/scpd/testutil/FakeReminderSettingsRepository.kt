@@ -10,10 +10,14 @@ class FakeReminderSettingsRepository(initial: ReminderSettings = ReminderSetting
     override val settings = MutableStateFlow(initial)
 
     override suspend fun setEnabled(enabled: Boolean) {
-        settings.value = settings.value.copy(enabled = enabled)
+        settings.value = settings.value.copy(enabled = enabled, promptSeen = true)   // same as DataStore
     }
 
     override suspend fun setLead(lead: ReminderLead) {
         settings.value = settings.value.copy(lead = lead)
+    }
+
+    override suspend fun markPromptSeen() {
+        settings.value = settings.value.copy(promptSeen = true)
     }
 }
