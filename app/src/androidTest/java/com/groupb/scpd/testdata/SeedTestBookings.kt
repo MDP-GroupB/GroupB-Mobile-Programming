@@ -26,8 +26,9 @@ class SeedTestBookings {
     private val auth = FirebaseAuth.getInstance()
     private val db = FirebaseFirestore.getInstance()
 
+    // Manual test-data seeder only: keep @Ignore so connectedDebugAndroidTest passes without mutating Firebase.
     @Test
-    @Ignore("Manual seeding only")
+    @Ignore("Manual seeder only — do not run during automated connectedDebugAndroidTest")
     fun giveTestEvent1RealBookings() = runBlocking {
         for (email in STUDENTS) {
             val uid = auth.signInWithEmailAndPassword(email, PASSWORD).await().user!!.uid
