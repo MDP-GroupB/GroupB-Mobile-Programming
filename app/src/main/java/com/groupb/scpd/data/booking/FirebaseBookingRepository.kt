@@ -397,12 +397,12 @@ class FirebaseBookingRepository(
                 val eventStart = eventDoc.getTimestamp("startTime")
                     ?: error("Missing event start time")
 
-                val cancellationCutoffMillis =
-                    eventDoc.getTimestamp("bookingCutoff")
-                        ?.toDate()?.time
-                        ?: error("Missing booking cutoff")
-
-                check(System.currentTimeMillis() < cancellationCutoffMillis) {
+                check(
+                    BookingRules.isBookingOpen(
+                        currentTimeMillis = System.currentTimeMillis(),
+                        eventStartMillis = eventStart.toDate().time
+                    )
+                ) {
                     "Cancellation is closed"
                 }
 
