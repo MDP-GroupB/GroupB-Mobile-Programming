@@ -134,8 +134,11 @@ fun AppNavHost(
                         navController.navigate(Routes.SCANNER_HOME)
                     },
                     onSignOut = {
-                        signInViewModel.signOut()
-                    }
+                        signInViewModel.requestSignOut()
+                    },
+                    pendingUploadsBeforeSignOut = signInState.pendingUploadsBeforeSignOut,
+                    onConfirmSignOutWithPending = signInViewModel::signOut,
+                    onDismissSignOutWarning = signInViewModel::dismissSignOutWarning
                 )
             }
         }

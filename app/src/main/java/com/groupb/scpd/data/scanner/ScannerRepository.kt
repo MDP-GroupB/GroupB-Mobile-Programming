@@ -22,6 +22,9 @@ import kotlinx.coroutines.tasks.await
 import java.io.IOException
 import java.util.Date
 
+/** Thrown when an attendance upload attempt runs with no signed-in Firebase user. */
+class ScannerSignedOutException : IllegalStateException("Cannot upload attendance while signed out")
+
 interface ScannerRepository {
     /** Looks up basic event info (name, club, date/time) so the scanner can confirm the right event. */
     suspend fun lookupEvent(eventId: String): ScannerEventPreview?
@@ -176,28 +179,28 @@ class FirestoreScannerRepository(
     override fun currentScannerUid(): String = auth.currentUser?.uid.orEmpty()
 
     override suspend fun uploadPendingAttendance(): Int {
-        val pending = scannerDao.getAllUnsyncedAttendance()
+        val currentUid = currentScannerUid()
+        if (currentUid.isBlank()) {
+            throw ScannerSignedOutException()
+        }
+
+        val pending = scannerDao.getUnsyncedAttendanceForScanner(currentUid)
         if (pending.isEmpty()) return 0
 
-        val currentUid = currentScannerUid()
         var uploadedCount = 0
 
         for (entity in pending) {
             val record = entity.toDomain()
-            val scannedBy = record.scannedByUid.ifBlank { currentUid }
-            require(scannedBy.isNotBlank()) { "Cannot upload attendance without a signed-in scanner UID" }
-
             val cachedEvent = scannerDao.getEvent(record.eventId)
-            val isLateQrUpload = if (record.method == "qr" && cachedEvent != null && cachedEvent.startTimeMillis > 0L) {
-                val checkinClosesMillis = CheckInWindow.closesAtMillis(cachedEvent.startTimeMillis)
-                System.currentTimeMillis() > checkinClosesMillis + 24 * 60 * 60_000L
-            } else {
-                false
-            }
+            val isLateQrUpload = isLateQrUpload(
+                record = record,
+                cachedEventStartMillis = cachedEvent?.startTimeMillis,
+                nowMillis = System.currentTimeMillis()
+            )
 
             val payload = buildAttendancePayload(
                 record = record,
-                scannedBy = scannedBy,
+                scannedBy = currentUid,
                 scannedAt = Timestamp(Date(record.scannedAtMillis)),
                 eventEnd = Timestamp(Date(record.eventEndMillis)),
                 uploadedAt = FieldValue.serverTimestamp(),
@@ -229,7 +232,7 @@ class FirestoreScannerRepository(
                             // Server clock may have crossed the 24h late-upload threshold; retry once as needs_review.
                             val fallbackPayload = buildAttendancePayload(
                                 record = record,
-                                scannedBy = scannedBy,
+                                scannedBy = currentUid,
                                 scannedAt = Timestamp(Date(record.scannedAtMillis)),
                                 eventEnd = Timestamp(Date(record.eventEndMillis)),
                                 uploadedAt = FieldValue.serverTimestamp(),
@@ -261,6 +264,26 @@ class FirestoreScannerRepository(
     }
 
     companion object {
+        private const val LATE_UPLOAD_THRESHOLD_MS = 24 * 60 * 60_000L
+
+        /**
+         * Determines whether a QR attendance upload crossed the 24-hour late-upload cutoff.
+         * Uses [PendingAttendance.eventStartMillis] first so accuracy is preserved even after
+         * sign-out clears `cached_events`, falling back to [cachedEventStartMillis] for legacy rows.
+         */
+        internal fun isLateQrUpload(
+            record: PendingAttendance,
+            cachedEventStartMillis: Long?,
+            nowMillis: Long
+        ): Boolean {
+            if (record.method != "qr") return false
+            val eventStart = record.eventStartMillis.takeIf { it > 0L }
+                ?: cachedEventStartMillis?.takeIf { it > 0L }
+                ?: return false
+            val checkinClosesMillis = CheckInWindow.closesAtMillis(eventStart)
+            return nowMillis > checkinClosesMillis + LATE_UPLOAD_THRESHOLD_MS
+        }
+
         /**
          * Builds the Firestore document map matching the strict PR #16 attendance rules:
          * omits any optional/null fields instead of writing nulls.

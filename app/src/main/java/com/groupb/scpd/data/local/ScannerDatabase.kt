@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CachedBookingEntity::class,
         PendingAttendanceEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class ScannerDatabase : RoomDatabase() {
@@ -42,6 +42,14 @@ abstract class ScannerDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `pending_attendance` ADD COLUMN `eventStartMillis` INTEGER NOT NULL DEFAULT 0"
+                )
+            }
+        }
+
         fun getInstance(context: Context): ScannerDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -49,7 +57,7 @@ abstract class ScannerDatabase : RoomDatabase() {
                     ScannerDatabase::class.java,
                     "scpd_scanner.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { INSTANCE = it }
             }

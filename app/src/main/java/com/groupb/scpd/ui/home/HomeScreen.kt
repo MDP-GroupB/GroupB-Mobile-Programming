@@ -6,10 +6,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +34,9 @@ fun HomeScreen(
     onManageEvents: () -> Unit,
     onScanner: () -> Unit,
     onSignOut: () -> Unit,
+    pendingUploadsBeforeSignOut: Int? = null,
+    onConfirmSignOutWithPending: () -> Unit = onSignOut,
+    onDismissSignOutWarning: () -> Unit = {},
 ) {
     Column(
         modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
@@ -66,5 +71,28 @@ fun HomeScreen(
             }
         }
         OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text("Sign out") }
+    }
+
+    pendingUploadsBeforeSignOut?.let { count ->
+        AlertDialog(
+            onDismissRequest = onDismissSignOutWarning,
+            title = { Text("Unsynced offline check-ins") },
+            text = {
+                Text(
+                    "You have $count offline attendance check-in(s) not uploaded yet. " +
+                        "They will stay saved on this phone and upload once you sign back in online."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = onConfirmSignOutWithPending) {
+                    Text("Sign out anyway", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismissSignOutWarning) {
+                    Text("Stay signed in")
+                }
+            }
+        )
     }
 }

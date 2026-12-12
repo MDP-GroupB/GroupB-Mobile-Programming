@@ -104,4 +104,38 @@ class SignInViewModelTest {
         cleaningVm.signOut()
         assertEquals(1, repo.signOutCalls)
     }
+
+    @Test
+    fun `requestSignOut warns instead of signing out when unsynced scans exist`() = runTest {
+        val vmWithPending = SignInViewModel(repo, countPendingUploads = { 3 })
+        vmWithPending.requestSignOut()
+        assertEquals(3, vmWithPending.state.value.pendingUploadsBeforeSignOut)
+        assertEquals(0, repo.signOutCalls)
+
+        vmWithPending.dismissSignOutWarning()
+        assertNull(vmWithPending.state.value.pendingUploadsBeforeSignOut)
+        assertEquals(0, repo.signOutCalls)
+    }
+
+    @Test
+    fun `requestSignOut signs out immediately when no unsynced scans exist`() = runTest {
+        val vmWithoutPending = SignInViewModel(repo, countPendingUploads = { 0 })
+        vmWithoutPending.requestSignOut()
+        assertNull(vmWithoutPending.state.value.pendingUploadsBeforeSignOut)
+        assertEquals(1, repo.signOutCalls)
+    }
+
+    @Test
+    fun `signing in enqueues pending uploads left from an earlier offline session`() = runTest {
+        var enqueueCalls = 0
+        val vmWithPending = SignInViewModel(
+            repository = repo,
+            countPendingUploads = { 2 },
+            enqueuePendingUploads = { enqueueCalls++ }
+        )
+        vmWithPending.onEmailChange("committee@example.com")
+        vmWithPending.onPasswordChange("Test1234!")
+        vmWithPending.signIn()
+        assertEquals(1, enqueueCalls)
+    }
 }

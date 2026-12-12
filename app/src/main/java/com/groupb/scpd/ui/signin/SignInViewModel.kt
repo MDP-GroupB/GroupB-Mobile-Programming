@@ -23,12 +23,15 @@ data class SignInUiState(
     val loading: Boolean = false,
     val error: String? = null,
     val profile: UserProfile? = null,   // set when sign-in succeeds
+    val pendingUploadsBeforeSignOut: Int? = null, // non-null when warning the user about unsynced scans
 )
 
 class SignInViewModel(
     private val repository: AuthRepository,
     // Clears data the last user downloaded (the scanner roster). Empty by default so tests stay simple.
     private val clearLocalData: suspend () -> Unit = {},
+    private val countPendingUploads: suspend () -> Int = { 0 },
+    private val enqueuePendingUploads: () -> Unit = {},
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(SignInUiState())
@@ -49,6 +52,11 @@ class SignInViewModel(
             try {
                 val profile = repository.signIn(current.email, current.password)
                 _state.update { it.copy(loading = false, profile = profile) }
+                // Resume any offline scans left on this device from an earlier session by this scanner.
+                val pending = runCatching { countPendingUploads() }.getOrDefault(0)
+                if (pending > 0) {
+                    enqueuePendingUploads()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {
@@ -59,8 +67,34 @@ class SignInViewModel(
         }
     }
 
+    /**
+     * Checks for unsynced offline scans owned by the signed-in user before signing out.
+     * Shows a confirmation warning if any exist; otherwise signs out immediately.
+     */
+    fun requestSignOut() {
+        viewModelScope.launch {
+            val pendingCount = try {
+                countPendingUploads()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                0
+            }
+            if (pendingCount > 0) {
+                _state.update { it.copy(pendingUploadsBeforeSignOut = pendingCount) }
+            } else {
+                signOut()
+            }
+        }
+    }
+
+    fun dismissSignOutWarning() {
+        _state.update { it.copy(pendingUploadsBeforeSignOut = null) }
+    }
+
     /** Clears the last user's downloaded roster first, then signs out (SQA fix). */
     fun signOut() {
+        _state.update { it.copy(pendingUploadsBeforeSignOut = null) }
         viewModelScope.launch {
             try {
                 clearLocalData()
@@ -82,7 +116,12 @@ class SignInViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as ScpdApp
-                SignInViewModel(app.container.authRepository, app.container.clearLocalDataOnSignOut)
+                SignInViewModel(
+                    repository = app.container.authRepository,
+                    clearLocalData = app.container.clearLocalDataOnSignOut,
+                    countPendingUploads = app.container.countPendingUploadsForCurrentUser,
+                    enqueuePendingUploads = app.container.enqueueAttendanceUpload,
+                )
             }
         }
     }

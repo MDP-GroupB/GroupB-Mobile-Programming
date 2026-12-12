@@ -96,4 +96,10 @@ class AppContainer(context: Context) {
     val clearLocalDataOnSignOut: suspend () -> Unit = {
         scannerDatabase.scannerDao().clearDownloadedRosters()
     }
+
+    /** Area D/A: counts offline attendance scans waiting to upload for the currently signed-in scanner. */
+    val countPendingUploadsForCurrentUser: suspend () -> Int = {
+        val uid = currentUserId().orEmpty()
+        if (uid.isBlank()) 0 else scannerDatabase.scannerDao().countUnsyncedAttendanceForScanner(uid)
+    }
 }

@@ -22,6 +22,7 @@ data class PendingAttendance(
     val scannedAtMillis: Long,
     val scannedByUid: String,
     val points: Int,
+    val eventStartMillis: Long = 0L,
     val eventEndMillis: Long,
     val reason: String? = null,
     val idCheckMethod: String? = null,
