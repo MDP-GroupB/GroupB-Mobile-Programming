@@ -96,14 +96,14 @@ class FirestoreScannerRepository(
         val (eventDoc, bookingDocs) = try {
             val eventSnapshot = firestore.collection("events")
                 .document(trimmedId)
-                .get()
+                .get(Source.SERVER)
                 .await()
 
             val bookingsSnapshot = firestore.collection("events")
                 .document(trimmedId)
                 .collection("bookings")
                 .whereEqualTo("status", "confirmed")
-                .get()
+                .get(Source.SERVER)
                 .await()
 
             eventSnapshot to bookingsSnapshot.documents

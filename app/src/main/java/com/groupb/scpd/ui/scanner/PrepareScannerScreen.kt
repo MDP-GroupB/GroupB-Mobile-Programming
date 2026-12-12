@@ -168,7 +168,10 @@ fun PrepareScannerContent(
 
             if (uiState.isOutdated) {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF4D6)),
+                    colors = CardDefaults.cardColors(
+                        containerColor = Color(0xFFFFF4D6),
+                        contentColor = Color(0xFF1C1B1F)
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("outdatedListWarning")

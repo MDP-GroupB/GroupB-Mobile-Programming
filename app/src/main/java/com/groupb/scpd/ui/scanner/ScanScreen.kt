@@ -274,7 +274,10 @@ fun ScanContent(
         if (uiState.isRosterOutdated) {
             item {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF4D6)),
+                    colors = CardDefaults.cardColors(
+                        containerColor = Color(0xFFFFF4D6),
+                        contentColor = Color(0xFF1C1B1F)
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("scanOutdatedListWarning")
@@ -545,8 +548,16 @@ private fun ScanResultBanner(
         )
     }
 
+    val contentColor = when (result) {
+        is ScanResult.Valid, is ScanResult.AlreadyRecorded -> Color(0xFF1C1B1F)
+        else -> MaterialTheme.colorScheme.onErrorContainer
+    }
+
     Card(
-        colors = CardDefaults.cardColors(containerColor = containerColor),
+        colors = CardDefaults.cardColors(
+            containerColor = containerColor,
+            contentColor = contentColor
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("scanResultBanner")
