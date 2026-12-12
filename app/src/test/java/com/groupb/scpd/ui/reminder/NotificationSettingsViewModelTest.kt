@@ -1,85 +1,74 @@
 package com.groupb.scpd.ui.reminder
 
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
-import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
-import com.groupb.scpd.ScpdApp
-import com.groupb.scpd.data.reminder.ReminderSettingsRepository
 import com.groupb.scpd.domain.reminder.ReminderLead
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
+import com.groupb.scpd.domain.reminder.ReminderSettings
+import com.groupb.scpd.testutil.FakeReminderSettingsRepository
+import com.groupb.scpd.testutil.MainDispatcherRule
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
 
-/** What the Notification settings screen shows. */
-data class NotificationSettingsUiState(
-    val enabled: Boolean = false,
-    val lead: ReminderLead = ReminderLead.ONE_HOUR,
-    val choices: List<ReminderLead> = ReminderLead.entries,   // the radio buttons, from the enum
-    val message: String? = null,                               // e.g. notifications blocked
-)
+class NotificationSettingsViewModelTest {
 
-/**
- * Notification settings (S13, Figure 16): reminders on or off, and 1 hour or 1 day before.
- * Every change is saved, then the reminder jobs are refreshed so they match straight away.
- */
-class NotificationSettingsViewModel(
-    private val settings: ReminderSettingsRepository,
-    private val refreshReminders: suspend () -> Unit,
-) : ViewModel() {
+    @get:Rule val mainDispatcherRule = MainDispatcherRule()
 
-    private val _state = MutableStateFlow(NotificationSettingsUiState())
-    val state: StateFlow<NotificationSettingsUiState> = _state.asStateFlow()
+    private val settings = FakeReminderSettingsRepository()
+    private var refreshes = 0
+    private fun vm() = NotificationSettingsViewModel(settings, refreshReminders = { refreshes++ })
 
-    init {
-        // Show the saved settings, and keep showing them as they change
-        viewModelScope.launch {
-            settings.settings.collect { saved ->
-                _state.update { it.copy(enabled = saved.enabled, lead = saved.lead) }
-            }
-        }
+    @Test fun `shows the saved settings`() = runTest {
+        settings.settings.value = ReminderSettings(enabled = true, lead = ReminderLead.ONE_DAY)
+        val state = vm().state.value
+        assertTrue(state.enabled)
+        assertEquals(ReminderLead.ONE_DAY, state.lead)
+        assertEquals(ReminderLead.entries, state.choices)
     }
 
-    /** The switch. The screen asks for the notification permission first when turning on. */
-    fun setEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            _state.update { it.copy(message = null) }
-            settings.setEnabled(enabled)
-            refreshReminders()
-        }
+    @Test fun `reminders are off by default`() = runTest {
+        assertFalse(vm().state.value.enabled)
     }
 
-    /** 1 hour or 1 day before. */
-    fun setLead(lead: ReminderLead) {
-        viewModelScope.launch {
-            settings.setLead(lead)
-            refreshReminders()
-        }
+    @Test fun `turning on saves it and refreshes the reminders`() = runTest {
+        val vm = vm()
+        vm.setEnabled(true)
+        assertTrue(settings.settings.value.enabled)
+        assertTrue(vm.state.value.enabled)
+        assertEquals(1, refreshes)
     }
 
-    /** The student said no to notifications: reminders stay off, and we say how to allow them later. */
-    fun onPermissionDenied() {
-        _state.update { it.copy(message = MSG_BLOCKED) }
+    @Test fun `turning off saves it and refreshes the reminders`() = runTest {
+        settings.settings.value = ReminderSettings(enabled = true)
+        val vm = vm()
+        vm.setEnabled(false)
+        assertFalse(settings.settings.value.enabled)
+        assertEquals(1, refreshes)
     }
 
-    companion object {
-        const val MSG_BLOCKED =
-            "Notifications are blocked, so reminders can't be shown. Allow them in your phone's notification settings."
-        const val MSG_TURNED_OFF =
-            "Reminders are on, but notifications are turned off for SCPD on this phone, so you won't see them."
+    @Test fun `choosing 1 day before saves it and refreshes the reminders`() = runTest {
+        settings.settings.value = ReminderSettings(enabled = true)
+        val vm = vm()
+        vm.setLead(ReminderLead.ONE_DAY)
+        assertEquals(ReminderLead.ONE_DAY, settings.settings.value.lead)
+        assertEquals(ReminderLead.ONE_DAY, vm.state.value.lead)
+        assertEquals(1, refreshes)
+    }
 
-        val Factory: ViewModelProvider.Factory = viewModelFactory {
-            initializer {
-                val app = this[APPLICATION_KEY] as ScpdApp
-                NotificationSettingsViewModel(
-                    settings = app.container.reminderSettings,
-                    refreshReminders = { app.container.reminderSync.refresh() },
-                )
-            }
-        }
+    @Test fun `permission denied keeps reminders off and explains why`() = runTest {
+        val vm = vm()
+        vm.onPermissionDenied()
+        assertFalse(settings.settings.value.enabled)
+        assertEquals(NotificationSettingsViewModel.MSG_BLOCKED, vm.state.value.message)
+        assertEquals(0, refreshes)
+    }
+
+    @Test fun `turning on after allowing clears the message`() = runTest {
+        val vm = vm()
+        vm.onPermissionDenied()
+        vm.setEnabled(true)
+        assertNull(vm.state.value.message)
     }
 }
