@@ -56,6 +56,7 @@ fun ReviewerScreen(
 
     var rejectingTarget by remember { mutableStateOf<ReviewRequestItem?>(null) }
     var rejectReason by remember { mutableStateOf("") }
+    var processingPaths by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     LaunchedEffect(refreshTrigger) {
         isLoading = true
@@ -79,8 +80,9 @@ fun ReviewerScreen(
 
     if (rejectingTarget != null) {
         val target = rejectingTarget!!
+        val isProcessingTarget = target.documentPath in processingPaths
         AlertDialog(
-            onDismissRequest = { rejectingTarget = null },
+            onDismissRequest = { if (!isProcessingTarget) rejectingTarget = null },
             title = { Text("Reject Attendance Request") },
             text = {
                 Column {
@@ -89,6 +91,7 @@ fun ReviewerScreen(
                     OutlinedTextField(
                         value = rejectReason,
                         onValueChange = { rejectReason = it },
+                        enabled = !isProcessingTarget,
                         label = { Text("Rejection reason (required)") },
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -96,12 +99,20 @@ fun ReviewerScreen(
             },
             confirmButton = {
                 Button(
-                    enabled = rejectReason.isNotBlank(),
+                    enabled = rejectReason.isNotBlank() && !isProcessingTarget,
                     onClick = {
-                        val reviewerUid = repository.currentUid() ?: "reviewer"
+                        val reviewerUid = repository.currentUid()
+                        if (reviewerUid.isNullOrBlank()) {
+                            statusMessage = "Please sign in first."
+                            rejectingTarget = null
+                            return@Button
+                        }
+                        if (target.documentPath in processingPaths) return@Button
+                        processingPaths = processingPaths + target.documentPath
+                        val reasonToSend = rejectReason
                         scope.launch {
                             try {
-                                repository.rejectReview(target.documentPath, reviewerUid, rejectReason)
+                                repository.rejectReview(target.documentPath, reviewerUid, reasonToSend)
                                 statusMessage = "Rejected ${target.studentName}"
                                 rejectingTarget = null
                                 rejectReason = ""
@@ -110,15 +121,20 @@ fun ReviewerScreen(
                                 throw e
                             } catch (_: Exception) {
                                 statusMessage = "Couldn't save, try again."
+                            } finally {
+                                processingPaths = processingPaths - target.documentPath
                             }
                         }
                     }
                 ) {
-                    Text("Confirm Reject")
+                    Text(if (isProcessingTarget) "Saving..." else "Confirm Reject")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { rejectingTarget = null }) {
+                TextButton(
+                    enabled = !isProcessingTarget,
+                    onClick = { rejectingTarget = null }
+                ) {
                     Text("Cancel")
                 }
             }
@@ -207,11 +223,13 @@ fun ReviewerScreen(
                                 )
                             }
                             Spacer(modifier = Modifier.height(10.dp))
+                            val isProcessing = item.documentPath in processingPaths
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.End
                             ) {
                                 OutlinedButton(
+                                    enabled = !isProcessing,
                                     onClick = {
                                         rejectReason = ""
                                         rejectingTarget = item
@@ -221,8 +239,15 @@ fun ReviewerScreen(
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Button(
+                                    enabled = !isProcessing,
                                     onClick = {
-                                        val reviewerUid = repository.currentUid() ?: "reviewer"
+                                        val reviewerUid = repository.currentUid()
+                                        if (reviewerUid.isNullOrBlank()) {
+                                            statusMessage = "Please sign in first."
+                                            return@Button
+                                        }
+                                        if (item.documentPath in processingPaths) return@Button
+                                        processingPaths = processingPaths + item.documentPath
                                         scope.launch {
                                             try {
                                                 repository.confirmReview(item.documentPath, reviewerUid)
@@ -232,11 +257,13 @@ fun ReviewerScreen(
                                                 throw e
                                             } catch (_: Exception) {
                                                 statusMessage = "Couldn't save, try again."
+                                            } finally {
+                                                processingPaths = processingPaths - item.documentPath
                                             }
                                         }
                                     }
                                 ) {
-                                    Text("Confirm")
+                                    Text(if (isProcessing) "Saving..." else "Confirm")
                                 }
                             }
                         }

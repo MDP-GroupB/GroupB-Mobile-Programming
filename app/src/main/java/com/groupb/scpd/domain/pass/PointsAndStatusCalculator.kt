@@ -30,6 +30,7 @@ data class AttendanceRecordItem(
 data class PointReversalItem(
     val id: String,
     val eventId: String,
+    val eventTitle: String = "",
     val points: Int,
     val reason: String? = null,
     val timestampMillis: Long = 0L
@@ -85,7 +86,9 @@ object PointsAndStatusCalculator {
                 total -= revPoints
                 history += PointsHistoryEntry(
                     recordId = reversal.id,
-                    eventTitle = eventTitleById[reversal.eventId] ?: reversal.eventId,
+                    eventTitle = reversal.eventTitle.ifBlank {
+                        eventTitleById[reversal.eventId] ?: reversal.eventId
+                    },
                     pointsDelta = -revPoints,
                     isReversal = true,
                     detailText = reversal.reason?.takeIf { it.isNotBlank() } ?: "Points reversed",

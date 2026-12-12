@@ -135,10 +135,14 @@ class AttendanceAndPointsRepository(
             item.copy(eventTitle = resolvedTitle)
         }.sortedByDescending { it.timestampMillis }
 
+        val resolvedReversals = reversals.map { reversal ->
+            reversal.copy(eventTitle = titleByEventId[reversal.eventId] ?: reversal.eventId)
+        }
+
         val summary = PointsAndStatusCalculator.calculatePoints(
             records = items,
             nowMillis = nowMillis,
-            reversals = reversals
+            reversals = resolvedReversals
         )
         return StudentAttendanceOverview(records = items, pointsSummary = summary)
     }
