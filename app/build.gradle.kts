@@ -76,6 +76,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.datastore.preferences)   // Area A: reminder settings (Storage lecture)
     // Area D: CameraX + bundled ML Kit for offline QR code scanning (C4)
     implementation(libs.androidx.camera.core)
     implementation(libs.androidx.camera.camera2)
