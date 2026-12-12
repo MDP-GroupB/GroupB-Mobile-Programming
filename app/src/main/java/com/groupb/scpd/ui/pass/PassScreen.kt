@@ -53,16 +53,13 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import com.groupb.scpd.data.pass.ActivePassBooking
 import com.groupb.scpd.di.AppContainer
+import com.groupb.scpd.domain.common.ScpdDateTime
 import com.groupb.scpd.domain.pass.CodeGenerator
 import com.groupb.scpd.domain.pass.PassSeedManager
 import com.groupb.scpd.domain.pass.PassWindowState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -99,13 +96,8 @@ private sealed interface PassUiState {
     }
 }
 
-private val passTimeFormatter: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("d MMM yyyy, h:mm a", Locale.ENGLISH)
-
 private fun formatPassTimestamp(millis: Long): String =
-    Instant.ofEpochMilli(millis)
-        .atZone(ZoneId.of("Asia/Kuala_Lumpur"))
-        .format(passTimeFormatter)
+    ScpdDateTime.formatDateTime(millis)
 
 private fun copyPassCodeToClipboard(context: Context, code: String) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return

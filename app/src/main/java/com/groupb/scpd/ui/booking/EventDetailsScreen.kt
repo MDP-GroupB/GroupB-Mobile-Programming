@@ -18,9 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.groupb.scpd.domain.booking.Event
-import java.text.DateFormat
-import java.util.Date
-import java.util.TimeZone
+import com.groupb.scpd.domain.common.ScpdDateTime
 
 @Composable
 fun EventDetailsScreen(
@@ -34,16 +32,8 @@ fun EventDetailsScreen(
     val placesLeft = (event.capacity - event.bookedCount)
         .coerceAtLeast(0)
 
-    val dateFormatter = DateFormat.getDateTimeInstance(
-        DateFormat.MEDIUM,
-        DateFormat.SHORT
-    ).apply {
-        timeZone = TimeZone.getTimeZone("Asia/Kuala_Lumpur")
-    }
-
-
-    val startDate = dateFormatter.format(Date(event.startTimeMillis))
-    val endDate = dateFormatter.format(Date(event.endTimeMillis))
+    val startDate = ScpdDateTime.formatDateTime(event.startTimeMillis)
+    val endDate = ScpdDateTime.formatDateTime(event.endTimeMillis)
 
     val cutoffMillis = if (event.bookingCutoffMillis > 0L) {
         event.bookingCutoffMillis

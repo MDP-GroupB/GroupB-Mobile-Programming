@@ -12,9 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.groupb.scpd.domain.booking.Event
-import java.text.DateFormat
-import java.util.Date
-import java.util.TimeZone
+import com.groupb.scpd.domain.common.ScpdDateTime
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 @Composable
 fun DiscoverScreen(
@@ -146,17 +144,7 @@ fun DiscoverScreen(
                                 Text("Organiser: ${event.clubName}")
                                 Text("Venue: ${event.venue}")
 
-                                val formattedDate =
-                                    DateFormat.getDateTimeInstance()
-                                        .apply {
-                                            timeZone = TimeZone.getTimeZone("Asia/Kuala_Lumpur")
-                                        }
-                                        .format(
-                                            Date(event.startTimeMillis)
-                                        )
-
-
-                                Text("Date: $formattedDate")
+                                Text("Date: ${ScpdDateTime.formatDateTime(event.startTimeMillis)}")
 
                                 val placesLeft =
                                     (event.capacity - event.bookedCount)
