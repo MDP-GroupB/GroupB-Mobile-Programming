@@ -9,6 +9,8 @@ import com.groupb.scpd.data.access.FirestoreScanAccessRepository
 import com.groupb.scpd.data.access.ScanAccessRepository
 import com.groupb.scpd.data.local.ScannerDatabase
 import com.groupb.scpd.data.pass.AttendanceAndPointsRepository
+import com.groupb.scpd.data.pass.FirestoreAttendanceAndPointsRepository
+import com.groupb.scpd.data.pass.FirestorePassRepository
 import com.groupb.scpd.data.pass.PassRepository
 import com.groupb.scpd.data.pass.SeedStore
 import com.groupb.scpd.data.proposal.AndroidEpfPdfExporter
@@ -82,12 +84,12 @@ class AppContainer(context: Context) {
 
     /** Area C: student pass QR token generation and verification. */
     val passRepository: PassRepository by lazy {
-        PassRepository()
+        FirestorePassRepository()
     }
 
     /** Area C: attendance records, points calculation, and manual review queue. */
     val attendanceAndPointsRepository: AttendanceAndPointsRepository by lazy {
-        AttendanceAndPointsRepository()
+        FirestoreAttendanceAndPointsRepository()
     }
 
     /** Area D: schedules WorkManager to upload queued offline scans once connected. */

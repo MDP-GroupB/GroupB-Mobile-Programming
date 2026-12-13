@@ -27,16 +27,32 @@ data class ReviewRequestItem(
     val submittedAtMillis: Long
 )
 
-class AttendanceAndPointsRepository(
-    private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
-    private val auth: FirebaseAuth = FirebaseAuth.getInstance()
-) {
-    fun currentUid(): String? = auth.currentUser?.uid
+/** Loads student attendance/points and handles reviewer queue actions. Interface for JVM unit tests. */
+interface AttendanceAndPointsRepository {
+    fun currentUid(): String?
 
-    /** Load all attendance records and pointReversals for the current student (S10 & S11). */
     suspend fun loadStudentOverview(
         uid: String,
         nowMillis: Long = System.currentTimeMillis()
+    ): StudentAttendanceOverview
+
+    suspend fun loadPendingReviews(reviewerUid: String): List<ReviewRequestItem>
+
+    suspend fun confirmReview(documentPath: String, reviewerUid: String)
+
+    suspend fun rejectReview(documentPath: String, reviewerUid: String, reason: String)
+}
+
+class FirestoreAttendanceAndPointsRepository(
+    private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
+    private val auth: FirebaseAuth = FirebaseAuth.getInstance()
+) : AttendanceAndPointsRepository {
+    override fun currentUid(): String? = auth.currentUser?.uid
+
+    /** Load all attendance records and pointReversals for the current student (S10 & S11). */
+    override suspend fun loadStudentOverview(
+        uid: String,
+        nowMillis: Long
     ): StudentAttendanceOverview {
         val attendanceSnap = firestore.collectionGroup("attendance")
             .whereEqualTo("userId", uid)
@@ -153,7 +169,7 @@ class AttendanceAndPointsRepository(
      * 2. President / VP: clubs where officerEmails contains user's email -> that club's approved events
      * 3. Team reviewer: collection-group query on team where email == user's email -> filter canReview == true in code
      */
-    suspend fun loadPendingReviews(reviewerUid: String): List<ReviewRequestItem> {
+    override suspend fun loadPendingReviews(reviewerUid: String): List<ReviewRequestItem> {
         val reviewableEvents = mutableMapOf<String, String>() // eventId -> eventTitle
         val eligibleClubIds = mutableSetOf<String>()
 
@@ -249,7 +265,7 @@ class AttendanceAndPointsRepository(
     }
 
     /** Confirm a review request -> status becomes "verified". */
-    suspend fun confirmReview(documentPath: String, reviewerUid: String) {
+    override suspend fun confirmReview(documentPath: String, reviewerUid: String) {
         firestore.document(documentPath).update(
             mapOf(
                 "status" to "verified",
@@ -260,7 +276,7 @@ class AttendanceAndPointsRepository(
     }
 
     /** Reject a review request with a mandatory reason -> status becomes "rejected". */
-    suspend fun rejectReview(documentPath: String, reviewerUid: String, reason: String) {
+    override suspend fun rejectReview(documentPath: String, reviewerUid: String, reason: String) {
         require(reason.isNotBlank()) { "Rejection reason must not be blank" }
         firestore.document(documentPath).update(
             mapOf(

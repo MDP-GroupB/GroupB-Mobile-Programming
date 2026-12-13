@@ -11,32 +11,40 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+/** Device-local storage for per-event pass seeds. Interface so ViewModels can be unit-tested on the JVM. */
+interface PassSeedStore {
+    fun saveSeed(uid: String, eventId: String, seed: String)
+    fun getSeed(uid: String, eventId: String): String?
+    fun hasSeed(uid: String, eventId: String): Boolean
+    fun removeSeed(uid: String, eventId: String)
+}
+
 /**
  * Keeps one secret seed per (user, event) encrypted with Android Keystore on the phone.
  * Seeds never leave the device and are excluded from backups.
  */
-class SeedStore(context: Context) {
+class SeedStore(context: Context) : PassSeedStore {
 
     private val prefs: SharedPreferences = context.applicationContext
         .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    fun saveSeed(uid: String, eventId: String, seed: String) {
+    override fun saveSeed(uid: String, eventId: String, seed: String) {
         val encrypted = encryptWithKeystore(seed)
         prefs.edit()
             .putString(keyFor(uid, eventId), encrypted)
             .apply()
     }
 
-    fun getSeed(uid: String, eventId: String): String? {
+    override fun getSeed(uid: String, eventId: String): String? {
         val encoded = prefs.getString(keyFor(uid, eventId), null) ?: return null
         return decryptWithKeystore(encoded)?.takeIf { it.isNotBlank() }
     }
 
-    fun hasSeed(uid: String, eventId: String): Boolean {
+    override fun hasSeed(uid: String, eventId: String): Boolean {
         return getSeed(uid, eventId) != null
     }
 
-    fun removeSeed(uid: String, eventId: String) {
+    override fun removeSeed(uid: String, eventId: String) {
         prefs.edit()
             .remove(keyFor(uid, eventId))
             .apply()

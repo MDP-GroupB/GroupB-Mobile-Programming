@@ -22,60 +22,48 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.groupb.scpd.ScpdApp
-import com.groupb.scpd.data.pass.StudentAttendanceOverview
-import com.groupb.scpd.di.AppContainer
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.groupb.scpd.domain.pass.AttendanceStatusDisplay
-import kotlinx.coroutines.CancellationException
 
+/** Connects My SCPD Points & Attendance Status to PointsViewModel. Used by AppNavHost. */
 @Composable
-fun PointsAndStatusScreen(
+fun PointsAndStatusRoute(
     modifier: Modifier = Modifier,
     uidOverride: String? = null,
-    appContainer: AppContainer = (LocalContext.current.applicationContext as ScpdApp).container
 ) {
-    val repository = remember(appContainer) { appContainer.attendanceAndPointsRepository }
-    var refreshTrigger by remember { mutableIntStateOf(0) }
-    var isLoading by remember { mutableStateOf(true) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-    var overview by remember { mutableStateOf<StudentAttendanceOverview?>(null) }
+    val viewModel: PointsViewModel = viewModel(factory = PointsViewModel.Factory)
+    val state by viewModel.state.collectAsStateWithLifecycle()
 
-    LaunchedEffect(uidOverride, refreshTrigger) {
-        isLoading = true
-        errorMessage = null
-        val uid = uidOverride ?: repository.currentUid()
-        if (uid.isNullOrBlank()) {
-            errorMessage = "Please sign in first."
-            isLoading = false
-            return@LaunchedEffect
-        }
-        try {
-            overview = repository.loadStudentOverview(uid)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            errorMessage = "Couldn't load, check your connection."
-        } finally {
-            isLoading = false
-        }
+    LaunchedEffect(uidOverride) {
+        viewModel.start(uidOverride)
     }
 
+    PointsAndStatusScreen(
+        state = state,
+        onRefresh = { viewModel.refresh(uidOverride) },
+        modifier = modifier,
+    )
+}
+
+/** Stateless My SCPD Points screen: displays PointsUiState and reports Refresh taps. */
+@Composable
+fun PointsAndStatusScreen(
+    state: PointsUiState,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Surface(
         modifier = modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
     ) {
-        if (isLoading) {
+        if (state.isLoading) {
             Column(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().safeDrawingPadding(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
@@ -104,13 +92,13 @@ fun PointsAndStatusScreen(
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold
                     )
-                    Button(onClick = { refreshTrigger++ }) {
+                    Button(onClick = onRefresh) {
                         Text("Refresh")
                     }
                 }
             }
 
-            if (errorMessage != null) {
+            state.errorMessage?.let { error ->
                 item {
                     Card(
                         colors = CardDefaults.cardColors(
@@ -119,7 +107,7 @@ fun PointsAndStatusScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = errorMessage!!,
+                            text = error,
                             modifier = Modifier.padding(16.dp),
                             color = MaterialTheme.colorScheme.onErrorContainer
                         )
@@ -127,7 +115,7 @@ fun PointsAndStatusScreen(
                 }
             }
 
-            val data = overview
+            val data = state.overview
             if (data != null) {
                 item {
                     Card(

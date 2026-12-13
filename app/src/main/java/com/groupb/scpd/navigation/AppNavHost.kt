@@ -28,14 +28,14 @@ import com.groupb.scpd.ui.booking.MyBookingsScreen
 import com.groupb.scpd.ui.booking.MyBookingsViewModel
 import com.groupb.scpd.ui.home.HomeScreen
 import com.groupb.scpd.ui.home.HomeViewModel
-import com.groupb.scpd.ui.pass.PassScreen
+import com.groupb.scpd.ui.pass.PassRoute
 import com.groupb.scpd.data.model.isAdmin
 import com.groupb.scpd.data.reminder.ReminderWorker
 import com.groupb.scpd.ui.reminder.HomeRemindersViewModel
 import com.groupb.scpd.ui.reminder.NotificationSettingsRoute
 import com.groupb.scpd.ui.reminder.RemindersOnHome
-import com.groupb.scpd.ui.pass.PointsAndStatusScreen
-import com.groupb.scpd.ui.pass.ReviewerScreen
+import com.groupb.scpd.ui.pass.PointsAndStatusRoute
+import com.groupb.scpd.ui.pass.ReviewerRoute
 import com.groupb.scpd.ui.proposal.ManageEventsRoute
 import com.groupb.scpd.ui.proposal.ProposalFormRoute
 import com.groupb.scpd.ui.scanner.PrepareScannerScreen
@@ -359,15 +359,15 @@ fun AppNavHost(
             )
         }
         composable(Routes.PASS) {
-            PassScreen(appContainer = app.container)
+            PassRoute()
         }
 
         composable(Routes.POINTS) {
-            PointsAndStatusScreen(appContainer = app.container)
+            PointsAndStatusRoute()
         }
 
         composable(Routes.REVIEWER) {
-            ReviewerScreen(appContainer = app.container)
+            ReviewerRoute()
         }
     }
 }

@@ -12,50 +12,15 @@ data class ActivePassBooking(
     val booking: Booking
 )
 
-class PassRepository(
-    private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
-    private val auth: FirebaseAuth = FirebaseAuth.getInstance()
-) {
-    fun currentUid(): String? = auth.currentUser?.uid
+/** Loads confirmed bookings for the student pass screen. Interface so PassViewModel can be unit-tested. */
+interface PassRepository {
+    fun currentUid(): String?
 
-    /**
-     * Loads all confirmed bookings for the user (works offline via Firestore cache),
-     * ordered so events with an currently open check-in window appear first, followed by
-     * upcoming events (soonest first), and finally closed/past events (most recent first).
-     */
     suspend fun loadActiveBookings(
         uid: String,
         nowMillis: Long = System.currentTimeMillis()
-    ): List<ActivePassBooking> {
-        val snapshot = firestore.collectionGroup("bookings")
-            .whereEqualTo("userId", uid)
-            .get()
-            .await()
+    ): List<ActivePassBooking>
 
-        val items = snapshot.documents.mapNotNull { doc ->
-            val status = doc.getString("status") ?: "confirmed"
-            if (!status.equals("confirmed", ignoreCase = true)) return@mapNotNull null
-
-            val eventId = doc.reference.parent.parent?.id ?: doc.id
-            val booking = Booking(
-                userId = doc.getString("userId") ?: uid,
-                studentName = doc.getString("studentName") ?: "",
-                maskedId = doc.getString("maskedId") ?: "",
-                eventTitle = doc.getString("eventTitle") ?: "",
-                eventStart = doc.readMillis("eventStart"),
-                eventEnd = doc.readMillis("eventEnd"),
-                status = status,
-                bookedAt = doc.readNullableMillis("bookedAt"),
-                cancelledAt = doc.readNullableMillis("cancelledAt"),
-                slotHashes = (doc.get("slotHashes") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
-            )
-            ActivePassBooking(eventId = eventId, booking = booking)
-        }
-
-        return prioritizeBookings(items, nowMillis)
-    }
-
-    /** Convenience method returning the highest-priority confirmed booking, if any. */
     suspend fun loadActiveBooking(
         uid: String,
         nowMillis: Long = System.currentTimeMillis()
@@ -90,6 +55,50 @@ class PassRepository(
                 upcoming.sortedBy { it.booking.eventStart } +
                 closed.sortedByDescending { it.booking.eventStart }
         }
+    }
+}
+
+class FirestorePassRepository(
+    private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
+    private val auth: FirebaseAuth = FirebaseAuth.getInstance()
+) : PassRepository {
+    override fun currentUid(): String? = auth.currentUser?.uid
+
+    /**
+     * Loads all confirmed bookings for the user (works offline via Firestore cache),
+     * ordered so events with a currently open check-in window appear first, followed by
+     * upcoming events (soonest first), and finally closed/past events (most recent first).
+     */
+    override suspend fun loadActiveBookings(
+        uid: String,
+        nowMillis: Long
+    ): List<ActivePassBooking> {
+        val snapshot = firestore.collectionGroup("bookings")
+            .whereEqualTo("userId", uid)
+            .get()
+            .await()
+
+        val items = snapshot.documents.mapNotNull { doc ->
+            val status = doc.getString("status") ?: "confirmed"
+            if (!status.equals("confirmed", ignoreCase = true)) return@mapNotNull null
+
+            val eventId = doc.reference.parent.parent?.id ?: doc.id
+            val booking = Booking(
+                userId = doc.getString("userId") ?: uid,
+                studentName = doc.getString("studentName") ?: "",
+                maskedId = doc.getString("maskedId") ?: "",
+                eventTitle = doc.getString("eventTitle") ?: "",
+                eventStart = doc.readMillis("eventStart"),
+                eventEnd = doc.readMillis("eventEnd"),
+                status = status,
+                bookedAt = doc.readNullableMillis("bookedAt"),
+                cancelledAt = doc.readNullableMillis("cancelledAt"),
+                slotHashes = (doc.get("slotHashes") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
+            )
+            ActivePassBooking(eventId = eventId, booking = booking)
+        }
+
+        return PassRepository.prioritizeBookings(items, nowMillis)
     }
 }
 
