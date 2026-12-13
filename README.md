@@ -27,7 +27,7 @@ The s-CPD platform is an Android application designed to help students discover 
 ### How to run the tests
 
 - **Unit tests** (run on your computer, no emulator): `./gradlew testDebugUnitTest` (on Windows: `.\gradlew testDebugUnitTest`)
-  Covers sign-in and sign-out (the roster is cleared), Home's scanner access, the event proposal rules, budget sums, form, autosave and Manage events list, the event team (C3), booking rules (clash and cut-off), the pass code generator, the check-in window and slots, the QR code checker and the scanner ViewModels.
+  Covers sign-in and sign-out (the roster is cleared), Home's scanner access, the event proposal rules, budget sums, form, autosave and Manage events list, the event team (C3), booking rules (clash and cut-off), the pass code generator, the check-in window and slots, the QR code checker, the scanner ViewModels, Export as PDF, and event reminders (when to remind, keeping reminders in step with bookings, Notification settings).
 - **Instrumented tests** (need the emulator running): `./gradlew connectedDebugAndroidTest`
   Covers the scanner's Room database (`ScannerDaoTest`).
 - **Security Rules tests** (96 tests, run against the local Firestore emulator, never the real project):
@@ -56,6 +56,18 @@ Also, make sure your computer and emulator clocks are synchronised and differ by
 On the emulator, go to **Settings → System → Date & time** and enable **Set time automatically**.
 
 The test seed is for test data only. Real bookings get their own secret seed on the student's phone.
+
+### Testing event reminders (own feature 1, S13)
+
+A reminder arrives 1 hour or 1 day before a booked event. To see one without waiting, use an event that starts in about 65 minutes:
+
+1. Sign in as `student1@example.com` › **Notification settings** › turn **Event reminders** on › **Allow** › choose **1 hour before**.
+2. Admin, in the Firebase console: pick an approved event student1 has not booked and set `startTime` to about 65 minutes from now, `endTime` an hour later, and `bookingCutoff`, `checkinOpens` and `checkinCloses` to 15 minutes before, 10 minutes before and 30 minutes after the start.
+3. Student1: **Discover events** › book that event › go back to **Home** (Home brings the reminders up to date).
+4. About 5 minutes later the notification "*Event* starts in 1 hour" appears, even with the app closed. Tapping it opens **My bookings** (after signing in).
+5. Cancel the booking before the reminder time and go back to Home: no reminder appears.
+
+If notifications are turned off for SCPD while reminders are on, Home shows a banner and Notification settings a pop-up, both with a **Turn on** button. Reminder settings are kept per account on the phone; signing out removes all reminders.
 
 ### Test accounts
 
@@ -128,7 +140,8 @@ Add a row whenever you add a library, or use a tutorial or example code.
 | Node.js test runner (`node:test`) | Running the Security Rules tests | A | MIT |
 | qrcodejs (cdnjs) | Drawing the QR code on the test pass code page | A | MIT |
 | [Firebase docs: Test your Security Rules](https://firebase.google.com/docs/rules/unit-tests) | How the rules tests are set up | A | Documentation (CC BY 4.0) |
-| Jetpack WorkManager (`androidx.work:work-runtime-ktx`) | Background upload of queued offline scans and T-15 roster sync | D | Apache 2.0 |
+| Jetpack WorkManager (`androidx.work:work-runtime-ktx`) | Background upload of queued offline scans and T-15 roster sync (D); scheduled event reminders (A) | D, A | Apache 2.0 |
 | CameraX (`androidx.camera:*`) | Live camera preview and frame analysis for offline QR check-in | D | Apache 2.0 |
 | ML Kit Barcode Scanning (`com.google.mlkit:barcode-scanning`) | Bundled on-device offline QR code decoding | D | ML Kit Terms of Service |
 | Android PdfDocument (`android.graphics.pdf`, part of the Android SDK) | Export as PDF: drawing the EPF on A4 pages (outside the lectures; saving follows the Storage lecture's CreateDocument example) | A | Apache 2.0 |
+| Jetpack DataStore (`androidx.datastore:datastore-preferences`) | Saving each student's reminder settings (Storage lecture) | A | Apache 2.0 |

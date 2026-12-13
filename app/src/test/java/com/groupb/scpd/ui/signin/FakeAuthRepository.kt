@@ -7,12 +7,12 @@ import kotlinx.coroutines.CompletableDeferred
 /** In-memory AuthRepository for tests: no Firebase, no internet. */
 class FakeAuthRepository : AuthRepository {
     var profileToReturn = UserProfile(name = "Test Student", email = "student@test.com")
-    var restoredProfileToReturn: UserProfile? = null
     var errorToThrow: Exception? = null
     var gate: CompletableDeferred<Unit>? = null   // lets a test hold sign-in "in progress"
     var signInCalls = 0
-    var restoreSessionCalls = 0
     var signOutCalls = 0
+    var rememberedProfile: UserProfile? = null   // the account Firebase "remembers" when the app opens
+    var rememberError: Exception? = null
 
     override suspend fun signIn(email: String, password: String): UserProfile {
         signInCalls++
@@ -21,9 +21,9 @@ class FakeAuthRepository : AuthRepository {
         return profileToReturn
     }
 
-    override suspend fun restoreSession(): UserProfile? {
-        restoreSessionCalls++
-        return restoredProfileToReturn
+    override suspend fun currentProfile(): UserProfile? {
+        rememberError?.let { throw it }
+        return rememberedProfile
     }
 
     override fun signOut() {

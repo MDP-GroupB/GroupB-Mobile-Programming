@@ -17,7 +17,9 @@ class SignInViewModelTest {
     @get:Rule val mainRule = MainDispatcherRule()
 
     private val repo = FakeAuthRepository()
-    private val vm = SignInViewModel(repo)
+    // Created on first use, after MainDispatcherRule has swapped in the test dispatcher
+    // (the ViewModel now checks for a remembered account as soon as it is created)
+    private val vm by lazy { SignInViewModel(repo) }
 
     private fun fillIn() {
         vm.onEmailChange("student@test.com")
@@ -139,32 +141,57 @@ class SignInViewModelTest {
         assertEquals(1, enqueueCalls)
     }
 
+    // Stay signed in
+
     @Test
-    fun `restoreSessionIfNeeded restores persisted profile once and resumes pending uploads`() = runTest {
+    fun `a remembered account goes straight to Home and resumes pending uploads`() = runTest {
         var enqueueCalls = 0
-        repo.restoredProfileToReturn = repo.profileToReturn
-        val restoringVm = SignInViewModel(
+        repo.rememberedProfile = repo.profileToReturn
+        val opened = SignInViewModel(
             repository = repo,
             countPendingUploads = { 1 },
             enqueuePendingUploads = { enqueueCalls++ }
         )
-
-        restoringVm.restoreSessionIfNeeded()
-        restoringVm.restoreSessionIfNeeded()   // idempotent
-
-        assertEquals(1, repo.restoreSessionCalls)
-        assertEquals(repo.profileToReturn, restoringVm.state.value.profile)
-        assertFalse(restoringVm.state.value.restoringSession)
+        assertEquals(repo.profileToReturn, opened.state.value.profile)
+        assertFalse(opened.state.value.restoring)
+        assertEquals(0, repo.signInCalls)   // no password needed
         assertEquals(1, enqueueCalls)
     }
 
     @Test
-    fun `restoreSessionIfNeeded leaves user on sign-in screen when no session exists`() = runTest {
-        repo.restoredProfileToReturn = null
-        vm.restoreSessionIfNeeded()
+    fun `no remembered account shows the sign-in form`() = runTest {
+        val opened = SignInViewModel(repo)
+        assertNull(opened.state.value.profile)
+        assertFalse(opened.state.value.restoring)
+    }
 
-        assertEquals(1, repo.restoreSessionCalls)
-        assertNull(vm.state.value.profile)
-        assertFalse(vm.state.value.restoringSession)
+    @Test
+    fun `a failure while checking shows the sign-in form`() = runTest {
+        repo.rememberError = IOException("offline")
+        val opened = SignInViewModel(repo)
+        assertNull(opened.state.value.profile)
+        assertFalse(opened.state.value.restoring)
+    }
+
+    @Test
+    fun `after sign out the form shows, not the loading spinner`() = runTest {
+        repo.rememberedProfile = repo.profileToReturn
+        val opened = SignInViewModel(repo)
+        opened.signOut()
+        assertNull(opened.state.value.profile)
+        assertFalse(opened.state.value.restoring)
+    }
+
+    // Test-account buttons (debug builds)
+
+    @Test
+    fun `a test-account button fills both boxes without signing in`() = runTest {
+        vm.signIn()   // empty: shows an error first
+        vm.fillTestAccount(TestAccount("student1", "student1@example.com", "Test1234!"))
+        val state = vm.state.value
+        assertEquals("student1@example.com", state.email)
+        assertEquals("Test1234!", state.password)
+        assertNull(state.error)
+        assertEquals(0, repo.signInCalls)   // the tester still taps Sign in
     }
 }

@@ -4,7 +4,6 @@ import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
-import com.google.firebase.firestore.Source
 import com.groupb.scpd.data.model.UserProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
@@ -18,13 +17,11 @@ import java.io.IOException
 interface AuthRepository {
     /** Signs in and returns the user's profile  (users/{uid}) record. Shows a message if it fails. */
     suspend fun signIn(email: String, password: String): UserProfile
-
     /**
-     * Restores the persisted Firebase Auth user's profile after app restart or process death,
-     * falling back to Firestore's local cache when offline. Returns null if no user is signed in.
+     * The profile of the account Firebase still remembers on this phone, or null if nobody is signed in
+     * (or the profile cannot be loaded). Lets the app skip the sign-in form when it is reopened.
      */
-    suspend fun restoreSession(): UserProfile? = null
-
+    suspend fun currentProfile(): UserProfile?
     fun signOut()
 }
 
@@ -56,17 +53,16 @@ class FirebaseAuthRepository(
         }
     }
 
-    override suspend fun restoreSession(): UserProfile? {
-        val uid = auth.currentUser?.uid ?: return null
-        val docRef = db.collection("users").document(uid)
-        val snapshot = try {
-            docRef.get().await()
+    override suspend fun currentProfile(): UserProfile? {
+        val uid = auth.currentUser?.uid ?: return null   // Firebase keeps the sign-in until Sign out
+        return try {
+            // Offline, Firestore answers from its saved copy if it has one
+            db.collection("users").document(uid).get().await().toObject(UserProfile::class.java)
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
-            runCatching { docRef.get(Source.CACHE).await() }.getOrNull() ?: return null
+        } catch (e: Exception) {
+            null   // cannot load the profile (e.g. offline with no saved copy): show the sign-in form
         }
-        return snapshot.toObject(UserProfile::class.java)
     }
 
     override fun signOut() = auth.signOut()
