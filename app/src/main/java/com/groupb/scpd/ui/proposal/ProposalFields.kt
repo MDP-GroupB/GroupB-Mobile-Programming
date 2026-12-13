@@ -62,14 +62,17 @@ fun FormTextField(
     supporting: String? = null,   // e.g. a word count
     placeholder: String? = null,
     error: String? = null,        // when set, the box turns red and shows this message
+    maxLength: Int? = null,       // when set, typing stops at this many characters and a counter shows
 ) {
-    // Show the error first, then any other note such as the word count.
-    val note = listOfNotNull(error?.let { "⚠ $it" }, supporting).joinToString("  ·  ").ifEmpty { null }
+    // Show the error first, then any other note such as the word count, then the character counter.
+    val counter = maxLength?.let { characterCounter(value.length, it) }
+    val note = listOfNotNull(error?.let { "⚠ $it" }, supporting, counter).joinToString("  ·  ").ifEmpty { null }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         FieldLabel(label)
         OutlinedTextField(
             value = value,
-            onValueChange = onChange,
+            // A pasted paragraph is cut to the limit, so the box can never hold more
+            onValueChange = { onChange(limitLength(it, maxLength)) },
             placeholder = placeholder?.let { { Text(it) } },
             singleLine = singleLine,
             minLines = if (singleLine) 1 else 3,
@@ -79,6 +82,17 @@ fun FormTextField(
         )
     }
 }
+
+/** Cuts `text` to `maxLength` characters; no limit when `maxLength` is null. */
+internal fun limitLength(text: String, maxLength: Int?): String =
+    if (maxLength == null) text else text.take(maxLength)
+
+/**
+ * The counter under a limited box, e.g. "27 / 100". At the limit it also says so, because typing
+ * stops there and a pasted title may have been cut: "100 / 100 · Maximum length reached".
+ */
+internal fun characterCounter(length: Int, maxLength: Int): String =
+    if (length >= maxLength) "$length / $maxLength · Maximum length reached" else "$length / $maxLength"
 
 /**
  * A number box with its heading above. It keeps exactly what the user types
