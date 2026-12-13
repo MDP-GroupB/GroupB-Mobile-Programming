@@ -2,22 +2,16 @@ package com.groupb.scpd.ui.pass
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,12 +23,20 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.groupb.scpd.domain.pass.AttendanceStatusDisplay
+import com.groupb.scpd.ui.common.AppCard
+import com.groupb.scpd.ui.common.AppScreen
+import com.groupb.scpd.ui.common.HeaderPill
+import com.groupb.scpd.ui.common.LoadingContent
+import com.groupb.scpd.ui.common.SectionLabel
+import com.groupb.scpd.ui.common.StatusBadge
+import com.groupb.scpd.ui.theme.Success
 
 /** Connects My SCPD Points & Attendance Status to PointsViewModel. Used by AppNavHost. */
 @Composable
 fun PointsAndStatusRoute(
     modifier: Modifier = Modifier,
     uidOverride: String? = null,
+    onBack: () -> Unit = {},
 ) {
     val viewModel: PointsViewModel = viewModel(factory = PointsViewModel.Factory)
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -46,6 +48,7 @@ fun PointsAndStatusRoute(
     PointsAndStatusScreen(
         state = state,
         onRefresh = { viewModel.refresh(uidOverride) },
+        onBack = onBack,
         modifier = modifier,
     )
 }
@@ -56,56 +59,27 @@ fun PointsAndStatusScreen(
     state: PointsUiState,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
+    onBack: () -> Unit = {},
 ) {
-    Surface(
-        modifier = modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
+    AppScreen(
+        title = "My SCPD Points",
+        modifier = modifier,
+        onBack = onBack,
+        action = { HeaderPill("Refresh", onRefresh, enabled = !state.isLoading) },
     ) {
         if (state.isLoading) {
-            Column(
-                modifier = Modifier.fillMaxSize().safeDrawingPadding(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                CircularProgressIndicator()
-                Spacer(modifier = Modifier.height(12.dp))
-                Text("Loading points and attendance...")
-            }
-            return@Surface
+            LoadingContent(text = "Loading points and attendance...")
+            return@AppScreen
         }
 
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .safeDrawingPadding()
-                .padding(20.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "My SCPD Points",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Button(onClick = onRefresh) {
-                        Text("Refresh")
-                    }
-                }
-            }
-
             state.errorMessage?.let { error ->
                 item {
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
+                    AppCard(Modifier.fillMaxWidth(), containerColor = MaterialTheme.colorScheme.errorContainer) {
                         Text(
                             text = error,
                             modifier = Modifier.padding(16.dp),
@@ -118,12 +92,7 @@ fun PointsAndStatusScreen(
             val data = state.overview
             if (data != null) {
                 item {
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
+                    AppCard(Modifier.fillMaxWidth(), containerColor = MaterialTheme.colorScheme.primary) {
                         Column(modifier = Modifier.padding(20.dp)) {
                             Text(
                                 text = "Total Verified Points (Ended Events)",
@@ -139,13 +108,7 @@ fun PointsAndStatusScreen(
                     }
                 }
 
-                item {
-                    Text(
-                        text = "Attendance Status (${data.records.size})",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
+                item { SectionLabel("Attendance Status (${data.records.size})") }
 
                 if (data.records.isEmpty()) {
                     item {
@@ -157,8 +120,8 @@ fun PointsAndStatusScreen(
                 } else {
                     items(data.records, key = { it.id }) { record ->
                         val status = AttendanceStatusDisplay.fromRaw(record.rawStatus)
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            Column(modifier = Modifier.padding(14.dp)) {
+                        AppCard(Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.padding(16.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -167,17 +130,14 @@ fun PointsAndStatusScreen(
                                     Text(
                                         text = record.eventTitle,
                                         style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
                                         modifier = Modifier.weight(1f)
                                     )
-                                    AssistChip(
-                                        onClick = {},
-                                        label = { Text(status.label) }
-                                    )
+                                    StatusBadge(status.label)
                                 }
                                 Text(
                                     text = "Event points: ${record.points}",
-                                    style = MaterialTheme.typography.bodySmall
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 if (status == AttendanceStatusDisplay.REJECTED && !record.rejectReason.isNullOrBlank()) {
                                     Text(
@@ -191,14 +151,7 @@ fun PointsAndStatusScreen(
                     }
                 }
 
-                item {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Points History & Reversals",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
+                item { SectionLabel("Points History & Reversals") }
 
                 if (data.pointsSummary.history.isEmpty()) {
                     item {
@@ -209,35 +162,30 @@ fun PointsAndStatusScreen(
                     }
                 } else {
                     items(data.pointsSummary.history, key = { it.recordId }) { entry ->
-                        Card(modifier = Modifier.fillMaxWidth()) {
+                        AppCard(Modifier.fillMaxWidth()) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(14.dp),
+                                    .padding(16.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = entry.eventTitle,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold
+                                        style = MaterialTheme.typography.titleSmall
                                     )
                                     Text(
                                         text = entry.detailText,
-                                        style = MaterialTheme.typography.bodySmall
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                                 val sign = if (entry.pointsDelta >= 0) "+" else ""
                                 Text(
                                     text = "$sign${entry.pointsDelta} pts",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (entry.isReversal) {
-                                        MaterialTheme.colorScheme.error
-                                    } else {
-                                        MaterialTheme.colorScheme.primary
-                                    }
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = if (entry.isReversal) MaterialTheme.colorScheme.error else Success
                                 )
                             }
                         }

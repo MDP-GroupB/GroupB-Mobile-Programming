@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -20,6 +21,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.groupb.scpd.ScpdApp
+import com.groupb.scpd.data.model.isAdmin
+import com.groupb.scpd.data.reminder.ReminderWorker
 import com.groupb.scpd.ui.booking.BookingViewModel
 import com.groupb.scpd.ui.booking.DiscoverScreen
 import com.groupb.scpd.ui.booking.DiscoverViewModel
@@ -27,20 +30,19 @@ import com.groupb.scpd.ui.booking.EventDetailsScreen
 import com.groupb.scpd.ui.booking.MyBookingsScreen
 import com.groupb.scpd.ui.booking.MyBookingsViewModel
 import com.groupb.scpd.ui.home.HomeScreen
+import com.groupb.scpd.ui.home.HomeSummaryViewModel
 import com.groupb.scpd.ui.home.HomeViewModel
 import com.groupb.scpd.ui.pass.PassRoute
-import com.groupb.scpd.data.model.isAdmin
-import com.groupb.scpd.data.reminder.ReminderWorker
-import com.groupb.scpd.ui.reminder.HomeRemindersViewModel
-import com.groupb.scpd.ui.reminder.NotificationSettingsRoute
-import com.groupb.scpd.ui.reminder.RemindersOnHome
 import com.groupb.scpd.ui.pass.PointsAndStatusRoute
 import com.groupb.scpd.ui.pass.ReviewerRoute
 import com.groupb.scpd.ui.proposal.ManageEventsRoute
 import com.groupb.scpd.ui.proposal.ProposalFormRoute
+import com.groupb.scpd.ui.reminder.HomeRemindersViewModel
+import com.groupb.scpd.ui.reminder.NotificationSettingsRoute
+import com.groupb.scpd.ui.reminder.RemindersOnHome
+import com.groupb.scpd.ui.scanner.ManualAttendanceScreen
 import com.groupb.scpd.ui.scanner.PrepareScannerScreen
 import com.groupb.scpd.ui.scanner.ScanScreen
-import com.groupb.scpd.ui.scanner.ManualAttendanceScreen
 import com.groupb.scpd.ui.signin.SignInScreen
 import com.groupb.scpd.ui.signin.SignInViewModel
 import com.groupb.scpd.ui.team.EventTeamRoute
@@ -118,6 +120,11 @@ fun AppNavHost(
                 val remindersState by homeRemindersViewModel.state.collectAsStateWithLifecycle()
                 LaunchedEffect(profile) { homeRemindersViewModel.refresh() }
 
+                // The points balance and booking count, reloaded every time Home is shown
+                val summaryViewModel: HomeSummaryViewModel = viewModel(factory = HomeSummaryViewModel.Factory)
+                val summary by summaryViewModel.state.collectAsStateWithLifecycle()
+                LaunchedEffect(profile) { if (!profile.isAdmin) summaryViewModel.refresh() }
+
                 // Area A (S13): a tapped reminder opens My bookings, where the student opens the pass
                 LaunchedEffect(openRequest) {
                     if (openRequest == ReminderWorker.OPEN_MY_BOOKINGS) {
@@ -131,6 +138,7 @@ fun AppNavHost(
                     profile = profile,
                     canScan = homeState.canScan,
                     canReview = homeState.canReview,
+                    summary = summary,
 
                     onDiscover = {
                         navController.navigate(Routes.STUDENT_HOME)
@@ -180,7 +188,7 @@ fun AppNavHost(
         }
 
         composable(Routes.NOTIFICATION_SETTINGS) {   // Area A: event reminders (S13)
-            NotificationSettingsRoute(onBack = { navController.popBackStack() })
+            NotificationSettingsRoute(onBack = dropUnlessResumed { navController.popBackStack() })
         }
 
         composable(Routes.MY_BOOKINGS) {
@@ -197,9 +205,7 @@ fun AppNavHost(
 
             MyBookingsScreen(
                 viewModel = myBookingsViewModel,
-                onBack = {
-                    navController.popBackStack()
-                }
+                onBack = dropUnlessResumed { navController.popBackStack() }
             )
         }
 
@@ -248,6 +254,7 @@ fun AppNavHost(
             if (event == null) {
                 DiscoverScreen(
                     viewModel = discoverViewModel,
+                    onBack = dropUnlessResumed { navController.popBackStack() },
                     onEventClick = {
                         selectedEventId = it.id
                         bookingViewModel.clearMessage()
@@ -295,6 +302,7 @@ fun AppNavHost(
                     onNewProposal = { navController.navigate(Routes.PROPOSAL_FORM) },
                     onOpenProposal = { id -> navController.navigate("${Routes.PROPOSAL_FORM}?proposalId=$id") },
                     onOpenTeam = { id -> navController.navigate(Routes.eventTeamRoute(id)) },
+                    onBack = dropUnlessResumed { navController.popBackStack() },
                 )
             }
         }
@@ -315,7 +323,7 @@ fun AppNavHost(
                 ProposalFormRoute(
                     clubId = clubId,
                     proposalId = entry.arguments?.getString("proposalId"),
-                    onDone = { navController.popBackStack() },
+                    onDone = dropUnlessResumed { navController.popBackStack() },
                 )
             }
         }
@@ -327,13 +335,14 @@ fun AppNavHost(
             } else {
                 EventTeamRoute(
                     eventId = entry.arguments?.getString("eventId").orEmpty(),
-                    onBack = { navController.popBackStack() },
+                    onBack = dropUnlessResumed { navController.popBackStack() },
                 )
             }
         }
 
         composable(Routes.SCANNER_HOME) {
             PrepareScannerScreen(
+                onBack = dropUnlessResumed { navController.popBackStack() },
                 onStartScanning = { eventId ->
                     navController.navigate(Routes.scanRoute(eventId))
                 }
@@ -344,7 +353,7 @@ fun AppNavHost(
             val eventId = backStackEntry.arguments?.getString("eventId").orEmpty()
             ScanScreen(
                 eventId = eventId,
-                onBack = { navController.popBackStack() },
+                onBack = dropUnlessResumed { navController.popBackStack() },
                 onOpenManualAttendance = {
                     navController.navigate(Routes.manualAttendanceRoute(eventId))
                 }
@@ -355,19 +364,19 @@ fun AppNavHost(
             val eventId = backStackEntry.arguments?.getString("eventId").orEmpty()
             ManualAttendanceScreen(
                 eventId = eventId,
-                onBack = { navController.popBackStack() }
+                onBack = dropUnlessResumed { navController.popBackStack() }
             )
         }
         composable(Routes.PASS) {
-            PassRoute()
+            PassRoute(onBack = dropUnlessResumed { navController.popBackStack() })
         }
 
         composable(Routes.POINTS) {
-            PointsAndStatusRoute()
+            PointsAndStatusRoute(onBack = dropUnlessResumed { navController.popBackStack() })
         }
 
         composable(Routes.REVIEWER) {
-            ReviewerRoute()
+            ReviewerRoute(onBack = dropUnlessResumed { navController.popBackStack() })
         }
     }
 }

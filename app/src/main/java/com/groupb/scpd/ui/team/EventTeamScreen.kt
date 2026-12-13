@@ -8,17 +8,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -37,6 +34,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.groupb.scpd.domain.team.TeamMember
+import com.groupb.scpd.ui.common.AppButton
+import com.groupb.scpd.ui.common.AppCard
+import com.groupb.scpd.ui.common.AppScreen
+import com.groupb.scpd.ui.common.SectionLabel
 
 /** Connects the Event team screen to its ViewModel. Used by AppNavHost. */
 @Composable
@@ -73,78 +74,82 @@ fun EventTeamScreen(
     // The member waiting for "Remove?" to be confirmed, or null when no question is open.
     var toRemove by remember { mutableStateOf<TeamMember?>(null) }
 
-    Column(
-        modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        TextButton(onClick = onBack, contentPadding = PaddingValues(0.dp)) { Text("← Manage events") }
-        Text("Event team", style = MaterialTheme.typography.headlineSmall)
-        Text(
-            "Everyone on the team can scan passes for this event. Tick Can review to also let them " +
-                    "confirm or reject attendance. The club president and vice-president can do both without being added.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    AppScreen(title = "Event Team", onBack = onBack) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(start = 20.dp, top = 16.dp, end = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                "Everyone on the team can scan passes for this event. Tick Can review to also let them " +
+                        "confirm or reject attendance. The club president and vice-president can do both without being added.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
 
-        // 1. Type an email and find the student.
-        OutlinedTextField(
-            value = state.emailInput,
-            onValueChange = onEmailChange,
-            label = { Text("Student's university email") },
-            singleLine = true,
-            enabled = state.found == null,
-            isError = state.problem != null,
-            supportingText = if (state.problem != null) { { Text(state.problem) } } else null,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { onFind() }),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        if (state.found == null) {
-            Button(
-                onClick = onFind,
-                enabled = !state.searching && state.emailInput.isNotBlank(),
+            // 1. Type an email and find the student.
+            OutlinedTextField(
+                value = state.emailInput,
+                onValueChange = onEmailChange,
+                label = { Text("Student's university email") },
+                singleLine = true,
+                enabled = state.found == null,
+                isError = state.problem != null,
+                supportingText = if (state.problem != null) { { Text(state.problem) } } else null,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onFind() }),
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (state.searching) "Finding…" else "Find student") }
-        }
+            )
+            if (state.found == null) {
+                AppButton(
+                    onClick = onFind,
+                    enabled = !state.searching && state.emailInput.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(if (state.searching) "Finding…" else "Find student") }
+            }
 
-        // 2. Confirm it is the right person before adding them.
-        state.found?.let { entry ->
-            OutlinedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Is this the right student?", style = MaterialTheme.typography.titleSmall)
-                    Text(entry.name, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Student ID ${entry.maskedId} · ${entry.email}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = state.addAsReviewer, onCheckedChange = onAddAsReviewerChange)
-                        Text("Can also review attendance")
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = onConfirmAdd) { Text("Add to team") }
-                        TextButton(onClick = onCancelAdd) { Text("Cancel") }
+            // 2. Confirm it is the right person before adding them.
+            state.found?.let { entry ->
+                AppCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Is this the right student?", style = MaterialTheme.typography.titleSmall)
+                        Text(entry.name, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Student ID ${entry.maskedId} · ${entry.email}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = state.addAsReviewer, onCheckedChange = onAddAsReviewerChange)
+                            Text("Can also review attendance")
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AppButton(onClick = onConfirmAdd) { Text("Add to team") }
+                            TextButton(onClick = onCancelAdd) { Text("Cancel") }
+                        }
                     }
                 }
             }
-        }
 
-        state.message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+            state.message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
 
-        // 3. The team, updated live.
-        Text("Team (${state.members.size})", style = MaterialTheme.typography.titleMedium)
-        when {
-            state.loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
-            state.members.isEmpty() -> Text(
-                "No one added yet.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            else -> LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(state.members, key = { it.email }) { member ->
-                    MemberCard(member, onCanReviewChange, onRemove = { toRemove = member })
+            // 3. The team, updated live.
+            SectionLabel("Team (${state.members.size})")
+            when {
+                state.loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+                state.members.isEmpty() -> Text(
+                    "No one added yet.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                else -> LazyColumn(
+                    Modifier.weight(1f),
+                    contentPadding = PaddingValues(bottom = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(state.members, key = { it.email }) { member ->
+                        MemberCard(member, onCanReviewChange, onRemove = { toRemove = member })
+                    }
                 }
             }
         }
@@ -170,7 +175,7 @@ fun EventTeamScreen(
 /** One team member: name, masked ID, the Can review switch and Remove. */
 @Composable
 private fun MemberCard(member: TeamMember, onCanReviewChange: (TeamMember, Boolean) -> Unit, onRemove: () -> Unit) {
-    OutlinedCard(Modifier.fillMaxWidth()) {
+    AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(member.name, style = MaterialTheme.typography.titleMedium)
             Text(
