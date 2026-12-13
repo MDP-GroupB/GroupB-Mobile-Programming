@@ -23,6 +23,7 @@ data class SignInUiState(
     val loading: Boolean = false,
     val error: String? = null,
     val profile: UserProfile? = null,   // set when sign-in succeeds
+    val restoring: Boolean = true,      // checking for a remembered account when the app opens
 )
 
 class SignInViewModel(
@@ -34,7 +35,26 @@ class SignInViewModel(
     private val _state = MutableStateFlow(SignInUiState())
     val state: StateFlow<SignInUiState> = _state.asStateFlow()
 
+    init {
+        // Stay signed in: if Firebase still remembers the account, go straight to Home
+        viewModelScope.launch {
+            val remembered = try {
+                repository.currentProfile()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null   // anything unexpected: just show the sign-in form
+            }
+            _state.update { it.copy(restoring = false, profile = remembered ?: it.profile) }
+        }
+    }
+
     fun onEmailChange(value: String) = _state.update { it.copy(email = value, error = null) }
+    /** Debug builds: a test-account button fills both boxes; the tester still taps Sign in. */
+    fun fillTestAccount(account: TestAccount) {
+        _state.update { it.copy(email = account.email, password = account.password, error = null) }
+    }
+
     fun onPasswordChange(value: String) = _state.update { it.copy(password = value, error = null) }
 
     fun signIn() {
@@ -70,7 +90,7 @@ class SignInViewModel(
                 // Clearing failed (e.g. disk error): still sign out, never leave the user stuck.
             }
             repository.signOut()
-            _state.value = SignInUiState()
+            _state.value = SignInUiState(restoring = false)   // show the form, not the loading spinner
         }
     }
 

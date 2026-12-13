@@ -17,7 +17,9 @@ class SignInViewModelTest {
     @get:Rule val mainRule = MainDispatcherRule()
 
     private val repo = FakeAuthRepository()
-    private val vm = SignInViewModel(repo)
+    // Created on first use, after MainDispatcherRule has swapped in the test dispatcher
+    // (the ViewModel now checks for a remembered account as soon as it is created)
+    private val vm by lazy { SignInViewModel(repo) }
 
     private fun fillIn() {
         vm.onEmailChange("student@test.com")
@@ -103,5 +105,53 @@ class SignInViewModelTest {
         val cleaningVm = SignInViewModel(repo, clearLocalData = { throw IllegalStateException("disk error") })
         cleaningVm.signOut()
         assertEquals(1, repo.signOutCalls)
+    }
+
+    // Stay signed in
+
+    @Test
+    fun `a remembered account goes straight to Home`() = runTest {
+        repo.rememberedProfile = repo.profileToReturn
+        val opened = SignInViewModel(repo)
+        assertEquals(repo.profileToReturn, opened.state.value.profile)
+        assertFalse(opened.state.value.restoring)
+        assertEquals(0, repo.signInCalls)   // no password needed
+    }
+
+    @Test
+    fun `no remembered account shows the sign-in form`() = runTest {
+        val opened = SignInViewModel(repo)
+        assertNull(opened.state.value.profile)
+        assertFalse(opened.state.value.restoring)
+    }
+
+    @Test
+    fun `a failure while checking shows the sign-in form`() = runTest {
+        repo.rememberError = IOException("offline")
+        val opened = SignInViewModel(repo)
+        assertNull(opened.state.value.profile)
+        assertFalse(opened.state.value.restoring)
+    }
+
+    @Test
+    fun `after sign out the form shows, not the loading spinner`() = runTest {
+        repo.rememberedProfile = repo.profileToReturn
+        val opened = SignInViewModel(repo)
+        opened.signOut()
+        assertNull(opened.state.value.profile)
+        assertFalse(opened.state.value.restoring)
+    }
+
+    // Test-account buttons (debug builds)
+
+    @Test
+    fun `a test-account button fills both boxes without signing in`() = runTest {
+        vm.signIn()   // empty: shows an error first
+        vm.fillTestAccount(TestAccount("student1", "student1@example.com", "Test1234!"))
+        val state = vm.state.value
+        assertEquals("student1@example.com", state.email)
+        assertEquals("Test1234!", state.password)
+        assertNull(state.error)
+        assertEquals(0, repo.signInCalls)   // the tester still taps Sign in
     }
 }
