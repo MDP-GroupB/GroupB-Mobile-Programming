@@ -74,7 +74,11 @@ fun ReminderBannerHost(remindersOn: Boolean) {
     val context = LocalContext.current
     val allowed = rememberCanShowReminders()
     var dismissed by rememberSaveable { mutableStateOf(false) }
-    val askPermission = rememberNotificationPermissionRequest { /* re-checked when Home is shown again */ }
+    // If Android won't show its Allow box any more (refused twice), the answer comes back "no" at once:
+    // the student asked to turn notifications on, so take them to SCPD's notification settings instead.
+    val askPermission = rememberNotificationPermissionRequest { granted ->
+        if (!granted) openNotificationSettings(context)
+    }
 
     if (remindersOn && !allowed && !dismissed) {
         ReminderBanner(
