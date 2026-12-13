@@ -86,7 +86,8 @@ fun AppNavHost(
                 state = signInState,
                 onEmailChange = signInViewModel::onEmailChange,
                 onPasswordChange = signInViewModel::onPasswordChange,
-                onSignIn = signInViewModel::signIn
+                onSignIn = signInViewModel::signIn,
+                onTestAccount = signInViewModel::fillTestAccount,
             )
         }
 

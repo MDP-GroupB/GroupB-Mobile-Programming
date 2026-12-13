@@ -11,12 +11,19 @@ class FakeAuthRepository : AuthRepository {
     var gate: CompletableDeferred<Unit>? = null   // lets a test hold sign-in "in progress"
     var signInCalls = 0
     var signOutCalls = 0
+    var rememberedProfile: UserProfile? = null   // the account Firebase "remembers" when the app opens
+    var rememberError: Exception? = null
 
     override suspend fun signIn(email: String, password: String): UserProfile {
         signInCalls++
         gate?.await()
         errorToThrow?.let { throw it }
         return profileToReturn
+    }
+
+    override suspend fun currentProfile(): UserProfile? {
+        rememberError?.let { throw it }
+        return rememberedProfile
     }
 
     override fun signOut() {

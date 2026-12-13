@@ -16,6 +16,11 @@ import java.io.IOException
 interface AuthRepository {
     /** Signs in and returns the user's profile  (users/{uid}) record. Shows a message if it fails. */
     suspend fun signIn(email: String, password: String): UserProfile
+    /**
+     * The profile of the account Firebase still remembers on this phone, or null if nobody is signed in
+     * (or the profile cannot be loaded). Lets the app skip the sign-in form when it is reopened.
+     */
+    suspend fun currentProfile(): UserProfile?
     fun signOut()
 }
 
@@ -44,6 +49,18 @@ class FirebaseAuthRepository(
                 throw IOException("No connection", e)   // Firestore offline: also the offline message
             }
             throw e
+        }
+    }
+
+    override suspend fun currentProfile(): UserProfile? {
+        val uid = auth.currentUser?.uid ?: return null   // Firebase keeps the sign-in until Sign out
+        return try {
+            // Offline, Firestore answers from its saved copy if it has one
+            db.collection("users").document(uid).get().await().toObject(UserProfile::class.java)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null   // cannot load the profile (e.g. offline with no saved copy): show the sign-in form
         }
     }
 
