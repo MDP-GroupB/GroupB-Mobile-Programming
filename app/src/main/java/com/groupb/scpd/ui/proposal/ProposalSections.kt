@@ -38,6 +38,7 @@ fun SummarySection(draft: ProposalDraft, problems: List<ProposalProblem>, onEdit
     FormTextField(
         "Event title", draft.title, { v -> onEdit { it.copy(title = v) } },
         error = problems.messageFor(MISSING_TITLE, TITLE_TOO_LONG),
+        maxLength = ProposalRules.TITLE_MAX,   // 100: the same limit the Submit check and the Firestore rules use
     )
     DropdownField(
         "Event type", EventType.entries, draft.eventType, { it.label },
