@@ -16,12 +16,17 @@ import com.groupb.scpd.data.proposal.EpfPdfExporter
 import com.groupb.scpd.data.proposal.FirestoreProposalRepository
 import com.groupb.scpd.data.proposal.ProposalDraftStore
 import com.groupb.scpd.data.proposal.ProposalRepository
+import com.groupb.scpd.data.reminder.DataStoreReminderSettingsRepository
+import com.groupb.scpd.data.reminder.ReminderSettingsRepository
+import com.groupb.scpd.data.reminder.ReminderSync
+import com.groupb.scpd.data.reminder.WorkManagerReminderScheduler
 import com.groupb.scpd.data.scanner.AttendanceUploadWorker
 import com.groupb.scpd.data.scanner.FirestoreScannerRepository
 import com.groupb.scpd.data.scanner.PostCutoffSyncWorker
 import com.groupb.scpd.data.scanner.ScannerRepository
 import com.groupb.scpd.data.team.FirestoreTeamRepository
 import com.groupb.scpd.data.team.TeamRepository
+import androidx.work.WorkManager
 import java.io.File
 import com.groupb.scpd.data.booking.BookingRepository
 import com.groupb.scpd.data.booking.FirebaseBookingRepository
@@ -92,8 +97,23 @@ class AppContainer(context: Context) {
     /** Area A: decides whether Home shows Committee tools and Reviewer queue. */
     val scanAccessRepository: ScanAccessRepository by lazy { FirestoreScanAccessRepository() }
 
+    /** Area A: the signed-in student's reminder settings (S13), kept in DataStore per account. */
+    val reminderSettings: ReminderSettingsRepository by lazy {
+        DataStoreReminderSettingsRepository(appContext, currentUserId)
+    }
+
+    /** Area A: keeps the reminder jobs in step with the student's bookings and settings (S13). */
+    val reminderSync: ReminderSync by lazy {
+        ReminderSync(
+            loadBookings = { bookingRepository.myBookings() },
+            settings = reminderSettings,
+            scheduler = WorkManagerReminderScheduler(WorkManager.getInstance(appContext)),
+        )
+    }
+
     /** Area A: run on sign-out so the next user on this phone starts clean (SQA fix). */
     val clearLocalDataOnSignOut: suspend () -> Unit = {
         scannerDatabase.scannerDao().clearDownloadedRosters()
+        reminderSync.onSignOut()   // no reminders left for the next person; settings stay with the account
     }
 }

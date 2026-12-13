@@ -10,6 +10,7 @@ object Routes {
     const val CLUB_HOME = "club_home"           // Area A: Manage events
     const val PROPOSAL_FORM = "proposal_form"   // Area A: the event proposal form (C1)
     const val EVENT_TEAM = "event_team/{eventId}"   // Area A: manage an event's team (C3)
+    const val NOTIFICATION_SETTINGS = "notification_settings"   // Area A: event reminders (S13)
     fun eventTeamRoute(eventId: String): String = "event_team/${android.net.Uri.encode(eventId)}"
     const val SCANNER_HOME = "scanner_home"     // Area D: Scanner
     const val PASS = "pass"                     // Area C: Pass QR screen

@@ -5,6 +5,7 @@ import android.content.pm.ApplicationInfo
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreSettings
+import com.groupb.scpd.data.reminder.ReminderNotifications
 import com.groupb.scpd.di.AppContainer
 
 class ScpdApp : Application() {
@@ -19,6 +20,9 @@ class ScpdApp : Application() {
                 USE_LOCAL_EMULATORS
     override fun onCreate() {
         super.onCreate()
+
+        // Area A (S13): the "Event reminders" channel must exist before any reminder is posted.
+        ReminderNotifications.createChannel(this)
 
         val isDebugBuild =
             (applicationInfo.flags and

@@ -1,11 +1,15 @@
 package com.groupb.scpd.ui.home
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -31,40 +35,55 @@ fun HomeScreen(
     onReviewer: () -> Unit = {},
     onManageEvents: () -> Unit,
     onScanner: () -> Unit,
+    onNotificationSettings: () -> Unit = {},
     onSignOut: () -> Unit,
+    banner: @Composable () -> Unit = {},   // Area A: the "notifications are off" banner, shown only when needed
 ) {
-    Column(
-        modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text("Welcome, ${profile.name}", style = MaterialTheme.typography.headlineSmall)
-        if (profile.isAdmin) {
-            // Admin has no app screens: approvals and roles are done in the Firebase console.
-            Text("Admin tasks are done in the Firebase console.")
-        } else {
-            Text("Student ID ${profile.maskedId}")
+    // Scrolls when the buttons don't fit (landscape, several roles, or the reminder banner showing),
+    // and stays centred when they do: the column is at least as tall as the screen.
+    BoxWithConstraints(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .heightIn(min = maxHeight)
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            banner()
+            Text("Welcome, ${profile.name}", style = MaterialTheme.typography.headlineSmall)
+            if (profile.isAdmin) {
+                // Admin has no app screens: approvals and roles are done in the Firebase console.
+                Text("Admin tasks are done in the Firebase console.")
+            } else {
+                Text("Student ID ${profile.maskedId}")
 
-            Button(
-                onClick = onMyBookings,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("My bookings")
-            }
+                Button(
+                    onClick = onMyBookings,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("My bookings")
+                }
 
-            Button(onClick = onDiscover, modifier = Modifier.fillMaxWidth()) { Text("Discover events") }
-            Button(onClick = onPass, modifier = Modifier.fillMaxWidth()) { Text("My pass") }
-            Button(onClick = onPoints, modifier = Modifier.fillMaxWidth()) { Text("My SCPD points") }
-            if (profile.isManager) {
-                Button(onClick = onManageEvents, modifier = Modifier.fillMaxWidth()) { Text("Manage events") }
+                Button(onClick = onDiscover, modifier = Modifier.fillMaxWidth()) { Text("Discover events") }
+                Button(onClick = onPass, modifier = Modifier.fillMaxWidth()) { Text("My pass") }
+                Button(onClick = onPoints, modifier = Modifier.fillMaxWidth()) { Text("My SCPD points") }
+                if (profile.isManager) {
+                    Button(onClick = onManageEvents, modifier = Modifier.fillMaxWidth()) { Text("Manage events") }
+                }
+                if (canScan) {
+                    Button(onClick = onScanner, modifier = Modifier.fillMaxWidth()) { Text("Committee tools") }
+                }
+                if (canReview) {
+                    Button(onClick = onReviewer, modifier = Modifier.fillMaxWidth()) { Text("Reviewer queue") }
+                }
+                // Area A (S13): event reminders on or off, and 1 hour or 1 day before
+                OutlinedButton(onClick = onNotificationSettings, modifier = Modifier.fillMaxWidth()) {
+                    Text("Notification settings")
+                }
             }
-            if (canScan) {
-                Button(onClick = onScanner, modifier = Modifier.fillMaxWidth()) { Text("Committee tools") }
-            }
-            if (canReview) {
-                Button(onClick = onReviewer, modifier = Modifier.fillMaxWidth()) { Text("Reviewer queue") }
-            }
+            OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text("Sign out") }
         }
-        OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text("Sign out") }
     }
 }
