@@ -89,4 +89,49 @@ class AttendancePayloadTest {
         assertFalse(payload.containsKey("code"))
         assertTrue(payload.values.none { it == null })
     }
+
+    @Test
+    fun `isLateQrUpload uses persisted eventStartMillis even when cached event was cleared on sign-out`() {
+        val eventStart = 1_800_000_000_000L
+        val recordWithStart = qrRecord.copy(eventStartMillis = eventStart)
+        val within24h = eventStart + 30 * 60_000L + 12 * 60 * 60_000L
+        val after24h = eventStart + 30 * 60_000L + 24 * 60 * 60_000L + 1_000L
+
+        assertFalse(
+            FirestoreScannerRepository.isLateQrUpload(
+                record = recordWithStart,
+                cachedEventStartMillis = null,
+                nowMillis = within24h
+            )
+        )
+        assertTrue(
+            FirestoreScannerRepository.isLateQrUpload(
+                record = recordWithStart,
+                cachedEventStartMillis = null,
+                nowMillis = after24h
+            )
+        )
+    }
+
+    @Test
+    fun `isLateQrUpload falls back to cached event start time for legacy rows`() {
+        val eventStart = 1_800_000_000_000L
+        val legacyRecord = qrRecord.copy(eventStartMillis = 0L)
+        val after24h = eventStart + 30 * 60_000L + 24 * 60 * 60_000L + 1_000L
+
+        assertTrue(
+            FirestoreScannerRepository.isLateQrUpload(
+                record = legacyRecord,
+                cachedEventStartMillis = eventStart,
+                nowMillis = after24h
+            )
+        )
+        assertFalse(
+            FirestoreScannerRepository.isLateQrUpload(
+                record = legacyRecord.copy(method = "manual"),
+                cachedEventStartMillis = eventStart,
+                nowMillis = after24h
+            )
+        )
+    }
 }

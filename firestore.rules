@@ -685,11 +685,18 @@ allow delete: if false;
 
       match /team/{email} {
         allow read: if canScanEvent(eventId);
-        allow create, update: if isManagerOf(eventClubId(eventId))
+        allow create: if isManagerOf(eventClubId(eventId))
           && email == email.lower()
           && request.resource.data.keys().hasOnly(['email', 'name', 'maskedId', 'canScan', 'canReview', 'addedBy', 'addedAt'])
           && request.resource.data.email == email
+          && request.resource.data.name is string
+          && request.resource.data.maskedId is string
           && request.resource.data.canScan == true
+          && request.resource.data.canReview is bool
+          && request.resource.data.addedBy == myUid()
+          && request.resource.data.addedAt == request.time;
+        allow update: if isManagerOf(eventClubId(eventId))
+          && changedKeys().hasOnly(['canReview'])
           && request.resource.data.canReview is bool;
         allow delete: if isManagerOf(eventClubId(eventId));
       }
@@ -740,11 +747,6 @@ allow delete: if false;
                 ? !('rejectReason' in request.resource.data)
                 : (request.resource.data.rejectReason is string
                    && request.resource.data.rejectReason.size() > 0));
-      }
-
-      // TEMPORARY until the nice-to-haves are built: waitlist and revisions.
-      match /{subcollection}/{docId} {
-        allow read, write: if signedIn() && subcollection in ['waitlist', 'revisions'];
       }
     }
 

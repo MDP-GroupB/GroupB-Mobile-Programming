@@ -26,10 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.groupb.scpd.domain.booking.BookedEvent
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.TimeZone
+import com.groupb.scpd.domain.common.ScpdDateTime
 
 @Composable
 fun MyBookingsScreen(
@@ -101,16 +98,7 @@ fun MyBookingsScreen(
 
                             Text("Venue: ${booking.venue}")
 
-                            val dateFormatter = SimpleDateFormat(
-                                "dd MMM yyyy, h:mm a",
-                                Locale.ENGLISH
-                            ).apply {
-                                timeZone = TimeZone.getTimeZone("Asia/Kuala_Lumpur")
-                            }
-
-                            val date = dateFormatter.format(Date(booking.startMillis))
-
-                            Text("Date: $date")
+                            Text("Date: ${ScpdDateTime.formatDateTime(booking.startMillis)}")
                             Text("Status: Confirmed")
                                 Spacer(Modifier.height(12.dp))
 

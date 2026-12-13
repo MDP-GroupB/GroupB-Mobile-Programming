@@ -46,7 +46,10 @@ fun ProposalFormRoute(clubId: String, proposalId: String?, onDone: () -> Unit) {
         onBack = viewModel::back,
         onSaveDraft = viewModel::saveDraft,
         onSubmit = viewModel::submit,
-        onDone = onDone,
+        onDone = {
+            viewModel.flushAutosave()
+            onDone()
+        },
     )
 }
 

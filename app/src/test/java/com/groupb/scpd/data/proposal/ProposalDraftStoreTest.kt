@@ -30,42 +30,48 @@ class ProposalDraftStoreTest {
         safasReason = "Small on-campus workshop for club members only.",
     )
 
+    private val club = "robotics-club"
+
     @Test fun `saved draft can be read back`() = runTest {
         val store = ProposalDraftStore(tempFolder.root, StandardTestDispatcher(testScheduler))
-        store.save("event1", draft)
-        assertEquals(draft, store.load("event1"))
+        store.save(club, "event1", draft)
+        assertEquals(draft, store.load(club, "event1"))
     }
 
     @Test fun `no saved draft returns null`() = runTest {
         val store = ProposalDraftStore(tempFolder.root, StandardTestDispatcher(testScheduler))
-        assertNull(store.load("missing"))
+        assertNull(store.load(club, "missing"))
     }
 
     @Test fun `saving again replaces the old draft`() = runTest {
         val store = ProposalDraftStore(tempFolder.root, StandardTestDispatcher(testScheduler))
-        store.save("event1", draft)
-        store.save("event1", draft.copy(title = "Robotics Workshop 2"))
-        assertEquals("Robotics Workshop 2", store.load("event1")?.title)
+        store.save(club, "event1", draft)
+        store.save(club, "event1", draft.copy(title = "Robotics Workshop 2"))
+        assertEquals("Robotics Workshop 2", store.load(club, "event1")?.title)
     }
 
     @Test fun `clear deletes the draft`() = runTest {
         val store = ProposalDraftStore(tempFolder.root, StandardTestDispatcher(testScheduler))
-        store.save("event1", draft)
-        store.clear("event1")
-        assertNull(store.load("event1"))
+        store.save(club, "event1", draft)
+        store.clear(club, "event1")
+        assertNull(store.load(club, "event1"))
     }
 
-    @Test fun `savedIds lists unfinished drafts`() = runTest {
+    @Test fun `savedIds lists unfinished drafts for that club only`() = runTest {
         val store = ProposalDraftStore(tempFolder.root, StandardTestDispatcher(testScheduler))
-        store.save("event1", draft)
-        store.save("event2", draft)
-        assertEquals(setOf("event1", "event2"), store.savedIds().toSet())
+        store.save(club, "event1", draft)
+        store.save(club, "event2", draft)
+        store.save("chess-club", "event3", draft)
+        assertEquals(setOf("event1", "event2"), store.savedIds(club).toSet())
+        assertEquals(setOf("event3"), store.savedIds("chess-club").toSet())
+        assertNull(store.load("chess-club", "event1"))
     }
 
     @Test fun `a damaged file returns null instead of crashing`() = runTest {
         val store = ProposalDraftStore(tempFolder.root, StandardTestDispatcher(testScheduler))
-        File(tempFolder.root, "proposal_bad.json").writeText("{ not json")
-        assertNull(store.load("bad"))
+        val dir = File(tempFolder.root, club).apply { mkdirs() }
+        File(dir, "proposal_bad.json").writeText("{ not json")
+        assertNull(store.load(club, "bad"))
     }
 
     @Test fun `EPF sections survive saving on the phone`() = runTest {
@@ -83,14 +89,15 @@ class ProposalDraftStoreTest {
                 expenses = listOf(BudgetRow("Pizza", "120")),
             ),
         )
-        store.save("event1", withDetails)
-        assertEquals(withDetails, store.load("event1"))
+        store.save(club, "event1", withDetails)
+        assertEquals(withDetails, store.load(club, "event1"))
     }
 
     @Test fun `a draft saved before the EPF sections existed still opens`() = runTest {
         val store = ProposalDraftStore(tempFolder.root, StandardTestDispatcher(testScheduler))
-        File(tempFolder.root, "proposal_old.json").writeText("""{"title":"Old draft"}""")
-        val loaded = store.load("old")
+        val dir = File(tempFolder.root, club).apply { mkdirs() }
+        File(dir, "proposal_old.json").writeText("""{"title":"Old draft"}""")
+        val loaded = store.load(club, "old")
         assertEquals("Old draft", loaded?.title)
         assertEquals(EpfDetails(), loaded?.details)
     }

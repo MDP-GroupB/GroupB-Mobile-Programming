@@ -6,6 +6,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModel
@@ -19,7 +20,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.groupb.scpd.ScpdApp
-import com.groupb.scpd.domain.booking.Event
 import com.groupb.scpd.ui.booking.BookingViewModel
 import com.groupb.scpd.ui.booking.DiscoverScreen
 import com.groupb.scpd.ui.booking.DiscoverViewModel
@@ -28,14 +28,14 @@ import com.groupb.scpd.ui.booking.MyBookingsScreen
 import com.groupb.scpd.ui.booking.MyBookingsViewModel
 import com.groupb.scpd.ui.home.HomeScreen
 import com.groupb.scpd.ui.home.HomeViewModel
-import com.groupb.scpd.ui.pass.PassScreen
+import com.groupb.scpd.ui.pass.PassRoute
 import com.groupb.scpd.data.model.isAdmin
 import com.groupb.scpd.data.reminder.ReminderWorker
 import com.groupb.scpd.ui.reminder.HomeRemindersViewModel
 import com.groupb.scpd.ui.reminder.NotificationSettingsRoute
 import com.groupb.scpd.ui.reminder.RemindersOnHome
-import com.groupb.scpd.ui.pass.PointsAndStatusScreen
-import com.groupb.scpd.ui.pass.ReviewerScreen
+import com.groupb.scpd.ui.pass.PointsAndStatusRoute
+import com.groupb.scpd.ui.pass.ReviewerRoute
 import com.groupb.scpd.ui.proposal.ManageEventsRoute
 import com.groupb.scpd.ui.proposal.ProposalFormRoute
 import com.groupb.scpd.ui.scanner.PrepareScannerScreen
@@ -160,8 +160,11 @@ fun AppNavHost(
                         navController.navigate(Routes.NOTIFICATION_SETTINGS)
                     },
                     onSignOut = {
-                        signInViewModel.signOut()
+                        signInViewModel.requestSignOut()
                     },
+                    pendingUploadsBeforeSignOut = signInState.pendingUploadsBeforeSignOut,
+                    onConfirmSignOutWithPending = signInViewModel::signOut,
+                    onDismissSignOutWarning = signInViewModel::dismissSignOutWarning,
                     banner = {
                         // Admins have no bookings, so no reminder prompt or banner
                         if (!profile.isAdmin) {
@@ -202,9 +205,20 @@ fun AppNavHost(
 
 
         composable(Routes.STUDENT_HOME) {
-            var selectedEvent by remember {
-                mutableStateOf<Event?>(null)
+            var selectedEventId by rememberSaveable {
+                mutableStateOf<String?>(null)
             }
+
+            val discoverViewModel: DiscoverViewModel = viewModel(
+                factory = object : ViewModelProvider.Factory {
+                    @Suppress("UNCHECKED_CAST")
+                    override fun <T : ViewModel> create(
+                        modelClass: Class<T>
+                    ): T {
+                        return DiscoverViewModel(bookingRepository) as T
+                    }
+                }
+            )
 
             val bookingViewModel: BookingViewModel = viewModel(
                 factory = object : ViewModelProvider.Factory {
@@ -217,51 +231,38 @@ fun AppNavHost(
                 }
             )
 
+            val discoverState by discoverViewModel.state.collectAsStateWithLifecycle()
             val bookingState by bookingViewModel.state.collectAsStateWithLifecycle()
 
-            BackHandler(enabled = selectedEvent != null) {
+            val event = selectedEventId?.let { id ->
+                discoverState.events.find { it.id == id }
+            }
+
+            BackHandler(enabled = selectedEventId != null) {
                 if (!bookingState.isBooking) {
-                    selectedEvent = null
+                    selectedEventId = null
                     bookingViewModel.clearMessage()
                 }
             }
 
-
-            val event = selectedEvent
-
             if (event == null) {
-                val discoverViewModel: DiscoverViewModel = viewModel(
-                    factory = object : ViewModelProvider.Factory {
-                        @Suppress("UNCHECKED_CAST")
-                        override fun <T : ViewModel> create(
-                            modelClass: Class<T>
-                        ): T {
-                            return DiscoverViewModel(bookingRepository) as T
-                        }
-                    }
-                )
-
                 DiscoverScreen(
                     viewModel = discoverViewModel,
                     onEventClick = {
-                        selectedEvent = it
+                        selectedEventId = it.id
                         bookingViewModel.clearMessage()
                     }
                 )
-            }
-
-            else {
+            } else {
                 EventDetailsScreen(
                     event = event,
 
                     onBack = {
                         if (!bookingState.isBooking) {
-                            selectedEvent = null
+                            selectedEventId = null
                             bookingViewModel.clearMessage()
                         }
                     },
-
-
 
                     onBook = {
                         val currentProfile = profile
@@ -358,15 +359,15 @@ fun AppNavHost(
             )
         }
         composable(Routes.PASS) {
-            PassScreen(appContainer = app.container)
+            PassRoute()
         }
 
         composable(Routes.POINTS) {
-            PointsAndStatusScreen(appContainer = app.container)
+            PointsAndStatusRoute()
         }
 
         composable(Routes.REVIEWER) {
-            ReviewerScreen(appContainer = app.container)
+            ReviewerRoute()
         }
     }
 }

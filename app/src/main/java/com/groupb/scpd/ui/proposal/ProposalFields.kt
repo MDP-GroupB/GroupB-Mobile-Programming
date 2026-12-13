@@ -35,10 +35,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.groupb.scpd.domain.common.ScpdDateTime
 import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Calendar
+import java.time.ZonedDateTime
 
 /** The heading shown above every question. */
 @Composable
@@ -224,24 +223,28 @@ fun DateTimeField(label: String, millis: Long?, error: String? = null, onPicked:
     }
 }
 
-private val dateTimeFormat = DateTimeFormatter.ofPattern("d MMM yyyy, h:mm a")
-private val timeFormat = DateTimeFormatter.ofPattern("h:mm a")
+/** e.g. "17 Jan 2027, 6:00 PM", in Malaysia campus time (Asia/Kuala_Lumpur). */
+fun formatDateTime(millis: Long): String = ScpdDateTime.formatDateTime(millis)
 
-/** e.g. "17 Jan 2027, 6:00 PM", in the phone's time zone. */
-fun formatDateTime(millis: Long): String =
-    Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).format(dateTimeFormat)
-
-/** e.g. "5:45 PM". */
-fun formatTime(millis: Long): String =
-    Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).format(timeFormat)
+/** e.g. "5:45 PM", in Malaysia campus time (Asia/Kuala_Lumpur). */
+fun formatTime(millis: Long): String = ScpdDateTime.formatTime(millis)
 
 private fun pickDateTime(context: Context, initial: Long?, onPicked: (Long) -> Unit) {
-    val calendar = Calendar.getInstance().apply { if (initial != null) timeInMillis = initial }
+    val initialZdt = (initial?.let(Instant::ofEpochMilli) ?: Instant.now())
+        .atZone(ScpdDateTime.CAMPUS_ZONE)
     DatePickerDialog(context, { _, year, month, day ->
         TimePickerDialog(context, { _, hour, minute ->
-            calendar.set(year, month, day, hour, minute, 0)
-            calendar.set(Calendar.MILLISECOND, 0)
-            onPicked(calendar.timeInMillis)
-        }, calendar.get(Calendar.HOUR_OF_DAY), calendar.get(Calendar.MINUTE), false).show()
-    }, calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH), calendar.get(Calendar.DAY_OF_MONTH)).show()
+            val pickedMillis = ZonedDateTime.of(
+                year,
+                month + 1,
+                day,
+                hour,
+                minute,
+                0,
+                0,
+                ScpdDateTime.CAMPUS_ZONE,
+            ).toInstant().toEpochMilli()
+            onPicked(pickedMillis)
+        }, initialZdt.hour, initialZdt.minute, false).show()
+    }, initialZdt.year, initialZdt.monthValue - 1, initialZdt.dayOfMonth).show()
 }

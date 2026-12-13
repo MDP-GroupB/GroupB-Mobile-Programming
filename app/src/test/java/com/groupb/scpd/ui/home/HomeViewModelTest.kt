@@ -53,6 +53,20 @@ class HomeViewModelTest {
         assertEquals(HomeUiState(), stateFor(student("president@example.com")))
     }
 
+    @Test fun `offline lookup failure is not cached and retries once back online`() = runTest {
+        repo.officers += "president@example.com"
+        repo.offline = true
+        val profile = student("president@example.com")
+        val vm = HomeViewModel(repo)
+
+        vm.start(profile)
+        assertEquals(HomeUiState(), vm.state.value)
+
+        repo.offline = false
+        vm.start(profile)
+        assertEquals(HomeUiState(canScan = true, canReview = true), vm.state.value)
+    }
+
     @Test fun `email is lowercased before the lookup`() = runTest {
         repo.officers += "president@example.com"
         assertEquals(HomeUiState(canScan = true, canReview = true), stateFor(student(" President@Example.com ")))

@@ -66,4 +66,27 @@ class PointsAndStatusCalculatorTest {
         assertEquals(10, summary.totalPoints)
         assertEquals(3, summary.history.size)
     }
+
+    @Test
+    fun `point reversal uses its resolved eventTitle even without a matching attendance record`() {
+        val reversals = listOf(
+            PointReversalItem(
+                id = "rev_orphan",
+                eventId = "evt_raw_99",
+                eventTitle = "Robotics Showcase",
+                points = 3,
+                reason = "Admin adjustment",
+                timestampMillis = 500L
+            )
+        )
+
+        val summary = PointsAndStatusCalculator.calculatePoints(
+            records = emptyList(),
+            nowMillis = now,
+            reversals = reversals
+        )
+
+        assertEquals(-3, summary.totalPoints)
+        assertEquals("Robotics Showcase", summary.history.single().eventTitle)
+    }
 }

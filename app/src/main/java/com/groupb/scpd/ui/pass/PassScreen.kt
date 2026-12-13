@@ -1,32 +1,43 @@
 package com.groupb.scpd.ui.pass
-import com.groupb.scpd.ScpdApp
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.Build
+import android.os.PersistableBundle
 import android.view.WindowManager
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -38,14 +49,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import com.groupb.scpd.data.pass.ActivePassBooking
-import com.groupb.scpd.data.pass.PassRepository
-import com.groupb.scpd.data.pass.SeedStore
-import com.groupb.scpd.di.AppContainer
-import com.groupb.scpd.domain.pass.CodeGenerator
-import com.groupb.scpd.domain.pass.PassSeedManager
+import com.groupb.scpd.domain.common.ScpdDateTime
+import com.groupb.scpd.domain.pass.PassWindowState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -72,26 +82,32 @@ fun generateQrBitmap(content: String, width: Int = 512, height: Int = 512): Imag
     }
 }
 
-private sealed interface PassUiState {
-    data object Loading : PassUiState
-    data object NoBooking : PassUiState
-    data class PassUnavailable(val eventTitle: String, val reason: String) : PassUiState
-    data class Ready(
-        val uid: String,
-        val activeBooking: ActivePassBooking,
-        val secretSeed: String
-    ) : PassUiState
+private fun formatPassTimestamp(millis: Long): String =
+    ScpdDateTime.formatDateTime(millis)
+
+private fun copyPassCodeToClipboard(context: Context, code: String) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+    val clip = ClipData.newPlainText("s-CPD pass code", code)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        clip.description.extras = PersistableBundle().apply {
+            putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+        }
+    }
+    clipboard.setPrimaryClip(clip)
 }
 
+/** Connects My Pass to PassViewModel and sets FLAG_SECURE while the pass is on screen. */
 @Composable
-fun PassScreen(
+fun PassRoute(
     modifier: Modifier = Modifier,
     uidOverride: String? = null,
-    appContainer: AppContainer = (LocalContext.current.applicationContext as ScpdApp).container
 ) {
     val context = LocalContext.current
-    val seedStore = remember(appContainer) { appContainer.seedStore }
-    val repository = remember(appContainer) { appContainer.passRepository }
+    val viewModel: PassViewModel = viewModel(factory = PassViewModel.Factory)
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val isDebugBuild = remember(context) {
+        (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+    }
 
     // Block screenshots and screen recording while viewing the pass
     DisposableEffect(context) {
@@ -102,47 +118,36 @@ fun PassScreen(
         }
     }
 
-    var uiState by remember { mutableStateOf<PassUiState>(PassUiState.Loading) }
-
     LaunchedEffect(uidOverride) {
-        val uid = uidOverride ?: repository.currentUid()
-        if (uid.isNullOrBlank()) {
-            uiState = PassUiState.NoBooking
-            return@LaunchedEffect
-        }
-
-        uiState = try {
-            val activeBooking = repository.loadActiveBooking(uid)
-            if (activeBooking == null) {
-                PassUiState.NoBooking
-            } else {
-                val seed = seedStore.getSeed(uid, activeBooking.eventId)
-                if (seed == null) {
-                    PassUiState.PassUnavailable(
-                        eventTitle = activeBooking.booking.eventTitle.ifBlank { activeBooking.eventId },
-                        reason = "Pass unavailable: secret seed not found on this device. Passes cannot be transferred across devices."
-                    )
-                } else {
-                    PassUiState.Ready(
-                        uid = uid,
-                        activeBooking = activeBooking,
-                        secretSeed = seed
-                    )
-                }
-            }
-        } catch (_: Exception) {
-            PassUiState.NoBooking
-        }
+        viewModel.start(uidOverride)
     }
 
+    PassScreen(
+        state = state,
+        isDebugBuild = isDebugBuild,
+        onSelectEvent = viewModel::selectEvent,
+        onCopyCode = { code -> copyPassCodeToClipboard(context, code) },
+        modifier = modifier,
+    )
+}
+
+/** Stateless My Pass UI: renders state from PassViewModel and forwards user taps. */
+@Composable
+fun PassScreen(
+    state: PassUiState,
+    isDebugBuild: Boolean,
+    onSelectEvent: (String) -> Unit,
+    onCopyCode: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Surface(
         modifier = modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
     ) {
-        when (val state = uiState) {
+        when (state) {
             is PassUiState.Loading -> {
                 Column(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().safeDrawingPadding(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
@@ -156,6 +161,7 @@ fun PassScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
+                        .safeDrawingPadding()
                         .padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
@@ -174,55 +180,92 @@ fun PassScreen(
                 }
             }
 
-            is PassUiState.PassUnavailable -> {
+            is PassUiState.Loaded -> {
+                val selected = state.selectedBooking
+
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
+                        .safeDrawingPadding()
+                        .verticalScroll(rememberScrollState())
                         .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(20.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                    if (state.bookings.size > 1) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = "Pass Unavailable",
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = state.eventTitle,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onErrorContainer
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = state.reason,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                textAlign = TextAlign.Center
-                            )
+                            state.bookings.forEach { item ->
+                                FilterChip(
+                                    selected = item.eventId == selected.eventId,
+                                    onClick = { onSelectEvent(item.eventId) },
+                                    label = {
+                                        Text(item.booking.eventTitle.ifBlank { item.eventId })
+                                    }
+                                )
+                            }
                         }
+                        Spacer(modifier = Modifier.height(16.dp))
+                    }
+
+                    if (!state.seedAvailable || state.windowState == null) {
+                        PassUnavailableCard(
+                            eventTitle = selected.booking.eventTitle.ifBlank { selected.eventId },
+                            reason = "Pass unavailable: secret seed not found on this device. Passes cannot be transferred across devices."
+                        )
+                    } else {
+                        ReadyPassContent(
+                            uid = state.uid,
+                            activeBooking = selected,
+                            windowState = state.windowState,
+                            currentPayload = state.currentPayload,
+                            isDebugBuild = isDebugBuild,
+                            onCopyCode = onCopyCode,
+                        )
                     }
                 }
             }
+        }
+    }
+}
 
-            is PassUiState.Ready -> {
-                ReadyPassContent(
-                    uid = state.uid,
-                    activeBooking = state.activeBooking,
-                    secretSeed = state.secretSeed
-                )
-            }
+@Composable
+private fun PassUnavailableCard(
+    eventTitle: String,
+    reason: String
+) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = "Pass Unavailable",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = eventTitle,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = reason,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }
@@ -231,46 +274,34 @@ fun PassScreen(
 private fun ReadyPassContent(
     uid: String,
     activeBooking: ActivePassBooking,
-    secretSeed: String
+    windowState: PassWindowState,
+    currentPayload: String,
+    isDebugBuild: Boolean,
+    onCopyCode: (String) -> Unit,
 ) {
-    var timeLeft by remember { mutableIntStateOf(20) }
-    var currentPayload by remember { mutableStateOf("") }
-    var qrBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
-
     val eventId = activeBooking.eventId
-    val eventStartMillis = activeBooking.booking.eventStart
+    var qrBitmap by remember(eventId) { mutableStateOf<ImageBitmap?>(null) }
+    var copiedFeedback by remember(eventId) { mutableStateOf(false) }
 
-    LaunchedEffect(eventId, uid, secretSeed, eventStartMillis) {
-        while (true) {
-            val nowMillis = System.currentTimeMillis()
-            val currentSlot = PassSeedManager.calculateSlot(nowMillis, eventStartMillis)
-            val remainingInSlot = PassSeedManager.remainingSecondsInSlot(nowMillis, eventStartMillis)
+    LaunchedEffect(copiedFeedback) {
+        if (copiedFeedback) {
+            delay(2_000L)
+            copiedFeedback = false
+        }
+    }
 
-            val payload = CodeGenerator.buildQrPayload(
-                eventId = eventId,
-                uid = uid,
-                slot = currentSlot,
-                secretSeed = secretSeed
-            )
-            if (payload != currentPayload) {
-                currentPayload = payload
-                qrBitmap = withContext(Dispatchers.Default) {
-                    generateQrBitmap(payload)
-                }
+    LaunchedEffect(currentPayload) {
+        qrBitmap = if (currentPayload.isEmpty()) {
+            null
+        } else {
+            withContext(Dispatchers.Default) {
+                generateQrBitmap(currentPayload)
             }
-
-            timeLeft = remainingInSlot
-
-            val afterWorkMillis = System.currentTimeMillis()
-            val millisUntilNextSecond = 1000L - (afterWorkMillis % 1000L)
-            delay(millisUntilNextSecond.coerceIn(50L, 1000L))
         }
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
+        modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -290,38 +321,113 @@ private fun ReadyPassContent(
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        if (qrBitmap != null) {
-            Image(
-                bitmap = qrBitmap!!,
-                contentDescription = "Pass QR Code",
-                modifier = Modifier.size(260.dp)
-            )
-        } else {
-            CircularProgressIndicator(modifier = Modifier.size(60.dp))
-        }
+        when (windowState) {
+            is PassWindowState.BeforeWindow -> {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "Check-in Not Open Yet",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Your live QR pass will appear automatically when check-in opens at ${formatPassTimestamp(windowState.opensAtMillis)} (10 minutes before start).",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
 
-        Spacer(modifier = Modifier.height(20.dp))
+            is PassWindowState.Closed -> {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "Check-in Window Closed",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Check-in closed at ${formatPassTimestamp(windowState.closedAtMillis)} (30 minutes after start).",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
 
-        Text(
-            text = "Auto-refreshes in: ${timeLeft}s",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.Medium
-        )
+            is PassWindowState.Open -> {
+                if (qrBitmap != null) {
+                    Image(
+                        bitmap = qrBitmap!!,
+                        contentDescription = "Pass QR Code",
+                        modifier = Modifier.size(260.dp)
+                    )
+                } else {
+                    CircularProgressIndicator(modifier = Modifier.size(60.dp))
+                }
 
-        Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(20.dp))
 
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(12.dp)) {
                 Text(
-                    text = "Student: ${activeBooking.booking.studentName.ifBlank { uid }} (${activeBooking.booking.maskedId})",
-                    style = MaterialTheme.typography.labelMedium
+                    text = "Auto-refreshes in: ${windowState.remainingSeconds}s",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Medium
                 )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = currentPayload.ifEmpty { "Generating..." },
-                    style = MaterialTheme.typography.bodySmall
-                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            text = "Student: ${activeBooking.booking.studentName.ifBlank { uid }} (${activeBooking.booking.maskedId})",
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        if (isDebugBuild) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = currentPayload.ifEmpty { "Generating..." },
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    if (currentPayload.isNotEmpty()) {
+                                        onCopyCode(currentPayload)
+                                        copiedFeedback = true
+                                    }
+                                },
+                                enabled = currentPayload.isNotEmpty(),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(if (copiedFeedback) "Code copied!" else "Copy pass code (Debug test tool)")
+                            }
+                        }
+                    }
+                }
             }
         }
     }

@@ -50,14 +50,30 @@ class ManualAttendanceRulesTest {
 
     @Test
     fun `request outside check-in window is rejected`() {
-        val afterClose = CheckInWindow.closesAtMillis(eventStartMillis) + 1_000L
+        val exactClose = CheckInWindow.closesAtMillis(eventStartMillis)
+        val afterClose = exactClose + 1_000L
+        for (time in listOf(exactClose, afterClose)) {
+            val problem = ManualAttendanceRules.validate(
+                selectedUserId = "stu_001",
+                alreadyRecordedUserIds = emptySet(),
+                reason = "Phone battery died",
+                idCheckMethod = "Student card checked",
+                eventStartMillis = eventStartMillis,
+                nowMillis = time
+            )
+            assertEquals(ManualAttendanceProblem.OUTSIDE_WINDOW, problem)
+        }
+    }
+
+    @Test
+    fun `request with missing event start time is rejected as outside window`() {
         val problem = ManualAttendanceRules.validate(
             selectedUserId = "stu_001",
             alreadyRecordedUserIds = emptySet(),
             reason = "Phone battery died",
             idCheckMethod = "Student card checked",
-            eventStartMillis = eventStartMillis,
-            nowMillis = afterClose
+            eventStartMillis = 0L,
+            nowMillis = insideWindowMillis
         )
         assertEquals(ManualAttendanceProblem.OUTSIDE_WINDOW, problem)
     }

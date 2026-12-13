@@ -34,10 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.groupb.scpd.domain.checkin.ScannerEventPreview
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.TimeZone
+import com.groupb.scpd.domain.common.ScpdDateTime
 
 @Composable
 fun PrepareScannerScreen(
@@ -168,7 +165,10 @@ fun PrepareScannerContent(
 
             if (uiState.isOutdated) {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF4D6)),
+                    colors = CardDefaults.cardColors(
+                        containerColor = Color(0xFFFFF4D6),
+                        contentColor = Color(0xFF1C1B1F)
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("outdatedListWarning")
@@ -296,23 +296,8 @@ private fun EventConfirmationCard(
     }
 }
 
-internal fun formatRosterTime(millis: Long): String {
-    val formatter = SimpleDateFormat("dd MMM yyyy, h:mm a", Locale.ENGLISH).apply {
-        timeZone = TimeZone.getTimeZone("Asia/Kuala_Lumpur")
-    }
-    return formatter.format(Date(millis))
-}
+internal fun formatRosterTime(millis: Long): String =
+    ScpdDateTime.formatDateTime(millis)
 
-private fun formatEventTimeRange(startMillis: Long, endMillis: Long): String {
-    val startText = formatRosterTime(startMillis)
-    if (endMillis <= startMillis) return startText
-
-    val tz = TimeZone.getTimeZone("Asia/Kuala_Lumpur")
-    val dayFmt = SimpleDateFormat("yyyyMMdd", Locale.ENGLISH).apply { timeZone = tz }
-    return if (dayFmt.format(Date(startMillis)) == dayFmt.format(Date(endMillis))) {
-        val timeFmt = SimpleDateFormat("h:mm a", Locale.ENGLISH).apply { timeZone = tz }
-        "$startText – ${timeFmt.format(Date(endMillis))}"
-    } else {
-        "$startText – ${formatRosterTime(endMillis)}"
-    }
-}
+private fun formatEventTimeRange(startMillis: Long, endMillis: Long): String =
+    ScpdDateTime.formatDateTimeRange(startMillis, endMillis)

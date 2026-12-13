@@ -11,52 +11,39 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.groupb.scpd.domain.booking.Event
-import java.text.DateFormat
-import java.util.Date
-import java.util.TimeZone
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.groupb.scpd.domain.booking.Event
+import com.groupb.scpd.domain.common.ScpdDateTime
+
 @Composable
 fun DiscoverScreen(
     viewModel: DiscoverViewModel,
     onEventClick: (Event) -> Unit
 ) {
-
-    var searchQuery by remember { mutableStateOf("") }
-    var selectedClub by remember {
-        mutableStateOf("All clubs")
-    }
-
     val uiState by viewModel.state.collectAsStateWithLifecycle()
 
-    val events = uiState.events
-    val isLoading = uiState.isLoading
-    val errorMessage = uiState.errorMessage
+    DiscoverContent(
+        uiState = uiState,
+        onSearchQueryChange = viewModel::onSearchQueryChange,
+        onClubSelected = viewModel::onClubSelected,
+        onEventClick = onEventClick,
+    )
+}
 
-    val clubs = listOf("All clubs") +
-            events.map { it.clubName }.distinct().sorted()
-
-    val filteredEvents = events.filter { event ->
-        val matchesSearch =
-            event.title.contains(
-                searchQuery,
-                ignoreCase = true
-            ) || event.clubName.contains(
-                searchQuery,
-                ignoreCase = true
-            )
-
-        val matchesClub =
-            selectedClub == "All clubs" ||
-                    event.clubName == selectedClub
-
-        matchesSearch && matchesClub
-    }
+@Composable
+fun DiscoverContent(
+    uiState: DiscoverUiState,
+    onSearchQueryChange: (String) -> Unit,
+    onClubSelected: (String) -> Unit,
+    onEventClick: (Event) -> Unit,
+) {
+    val clubs = uiState.clubs
+    val filteredEvents = uiState.filteredEvents
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding()
+            .safeDrawingPadding()
             .padding(16.dp)
     ) {
         Text(
@@ -67,8 +54,8 @@ fun DiscoverScreen(
         Spacer(modifier = Modifier.height(12.dp))
 
         OutlinedTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
+            value = uiState.searchQuery,
+            onValueChange = onSearchQueryChange,
             label = { Text("Search events or clubs") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
@@ -81,8 +68,8 @@ fun DiscoverScreen(
         ) {
             items(clubs) { club ->
                 FilterChip(
-                    selected = selectedClub == club,
-                    onClick = { selectedClub = club },
+                    selected = uiState.selectedClub == club,
+                    onClick = { onClubSelected(club) },
                     label = { Text(club) }
                 )
             }
@@ -91,13 +78,13 @@ fun DiscoverScreen(
         Spacer(modifier = Modifier.height(12.dp))
 
         when {
-            isLoading -> {
+            uiState.isLoading -> {
                 CircularProgressIndicator()
             }
 
-            errorMessage != null -> {
+            uiState.errorMessage != null -> {
                 Text(
-                    text = "Failed to load events: $errorMessage",
+                    text = "Failed to load events: ${uiState.errorMessage}",
                     color = MaterialTheme.colorScheme.error
                 )
             }
@@ -146,17 +133,7 @@ fun DiscoverScreen(
                                 Text("Organiser: ${event.clubName}")
                                 Text("Venue: ${event.venue}")
 
-                                val formattedDate =
-                                    DateFormat.getDateTimeInstance()
-                                        .apply {
-                                            timeZone = TimeZone.getTimeZone("Asia/Kuala_Lumpur")
-                                        }
-                                        .format(
-                                            Date(event.startTimeMillis)
-                                        )
-
-
-                                Text("Date: $formattedDate")
+                                Text("Date: ${ScpdDateTime.formatDateTime(event.startTimeMillis)}")
 
                                 val placesLeft =
                                     (event.capacity - event.bookedCount)
@@ -174,4 +151,3 @@ fun DiscoverScreen(
         }
     }
 }
-

@@ -25,62 +25,54 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.groupb.scpd.ScpdApp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.groupb.scpd.data.pass.ReviewRequestItem
-import com.groupb.scpd.di.AppContainer
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 
+/** Connects the Attendance Reviewer screen to ReviewerViewModel. Used by AppNavHost. */
+@Composable
+fun ReviewerRoute(
+    modifier: Modifier = Modifier,
+) {
+    val viewModel: ReviewerViewModel = viewModel(factory = ReviewerViewModel.Factory)
+    val state by viewModel.state.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) {
+        viewModel.start()
+    }
+
+    ReviewerScreen(
+        state = state,
+        onRefresh = { viewModel.refresh() },
+        onConfirm = viewModel::confirm,
+        onReject = viewModel::reject,
+        modifier = modifier,
+    )
+}
+
+/** Stateless Attendance Reviewer queue UI: displays ReviewerUiState and reports user actions. */
 @Composable
 fun ReviewerScreen(
+    state: ReviewerUiState,
+    onRefresh: () -> Unit,
+    onConfirm: (ReviewRequestItem) -> Unit,
+    onReject: (ReviewRequestItem, String) -> Unit,
     modifier: Modifier = Modifier,
-    appContainer: AppContainer = (LocalContext.current.applicationContext as ScpdApp).container
 ) {
-    val repository = remember(appContainer) { appContainer.attendanceAndPointsRepository }
-    val scope = rememberCoroutineScope()
-
-    var refreshTrigger by remember { mutableIntStateOf(0) }
-    var isLoading by remember { mutableStateOf(true) }
-    var statusMessage by remember { mutableStateOf<String?>(null) }
-    var requests by remember { mutableStateOf<List<ReviewRequestItem>>(emptyList()) }
-
     var rejectingTarget by remember { mutableStateOf<ReviewRequestItem?>(null) }
     var rejectReason by remember { mutableStateOf("") }
 
-    LaunchedEffect(refreshTrigger) {
-        isLoading = true
-        statusMessage = null
-        val reviewerUid = repository.currentUid()
-        if (reviewerUid.isNullOrBlank()) {
-            statusMessage = "Please sign in first."
-            isLoading = false
-            return@LaunchedEffect
-        }
-        try {
-            requests = repository.loadPendingReviews(reviewerUid)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            statusMessage = "Couldn't load, check your connection."
-        } finally {
-            isLoading = false
-        }
-    }
-
-    if (rejectingTarget != null) {
-        val target = rejectingTarget!!
+    rejectingTarget?.let { target ->
+        val isProcessingTarget = target.documentPath in state.processingPaths
         AlertDialog(
-            onDismissRequest = { rejectingTarget = null },
+            onDismissRequest = { if (!isProcessingTarget) rejectingTarget = null },
             title = { Text("Reject Attendance Request") },
             text = {
                 Column {
@@ -89,6 +81,7 @@ fun ReviewerScreen(
                     OutlinedTextField(
                         value = rejectReason,
                         onValueChange = { rejectReason = it },
+                        enabled = !isProcessingTarget,
                         label = { Text("Rejection reason (required)") },
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -96,29 +89,21 @@ fun ReviewerScreen(
             },
             confirmButton = {
                 Button(
-                    enabled = rejectReason.isNotBlank(),
+                    enabled = rejectReason.isNotBlank() && !isProcessingTarget,
                     onClick = {
-                        val reviewerUid = repository.currentUid() ?: "reviewer"
-                        scope.launch {
-                            try {
-                                repository.rejectReview(target.documentPath, reviewerUid, rejectReason)
-                                statusMessage = "Rejected ${target.studentName}"
-                                rejectingTarget = null
-                                rejectReason = ""
-                                refreshTrigger++
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                                statusMessage = "Couldn't save, try again."
-                            }
-                        }
+                        onReject(target, rejectReason)
+                        rejectingTarget = null
+                        rejectReason = ""
                     }
                 ) {
-                    Text("Confirm Reject")
+                    Text(if (isProcessingTarget) "Saving..." else "Confirm Reject")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { rejectingTarget = null }) {
+                TextButton(
+                    enabled = !isProcessingTarget,
+                    onClick = { rejectingTarget = null }
+                ) {
                     Text("Cancel")
                 }
             }
@@ -129,9 +114,9 @@ fun ReviewerScreen(
         modifier = modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
     ) {
-        if (isLoading) {
+        if (state.isLoading) {
             Column(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().safeDrawingPadding(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
@@ -160,23 +145,23 @@ fun ReviewerScreen(
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold
                     )
-                    Button(onClick = { refreshTrigger++ }) {
+                    Button(onClick = onRefresh) {
                         Text("Refresh")
                     }
                 }
             }
 
-            if (statusMessage != null) {
+            state.statusMessage?.let { message ->
                 item {
                     Text(
-                        text = statusMessage!!,
+                        text = message,
                         color = MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
             }
 
-            if (requests.isEmpty()) {
+            if (state.requests.isEmpty()) {
                 item {
                     Text(
                         text = "No pending review requests.",
@@ -184,7 +169,7 @@ fun ReviewerScreen(
                     )
                 }
             } else {
-                items(requests, key = { it.documentPath }) { item ->
+                items(state.requests, key = { it.documentPath }) { item ->
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Text(
@@ -207,11 +192,13 @@ fun ReviewerScreen(
                                 )
                             }
                             Spacer(modifier = Modifier.height(10.dp))
+                            val isProcessing = item.documentPath in state.processingPaths
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.End
                             ) {
                                 OutlinedButton(
+                                    enabled = !isProcessing,
                                     onClick = {
                                         rejectReason = ""
                                         rejectingTarget = item
@@ -221,22 +208,10 @@ fun ReviewerScreen(
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Button(
-                                    onClick = {
-                                        val reviewerUid = repository.currentUid() ?: "reviewer"
-                                        scope.launch {
-                                            try {
-                                                repository.confirmReview(item.documentPath, reviewerUid)
-                                                statusMessage = "Confirmed ${item.studentName}"
-                                                refreshTrigger++
-                                            } catch (e: CancellationException) {
-                                                throw e
-                                            } catch (_: Exception) {
-                                                statusMessage = "Couldn't save, try again."
-                                            }
-                                        }
-                                    }
+                                    enabled = !isProcessing,
+                                    onClick = { onConfirm(item) }
                                 ) {
-                                    Text("Confirm")
+                                    Text(if (isProcessing) "Saving..." else "Confirm")
                                 }
                             }
                         }

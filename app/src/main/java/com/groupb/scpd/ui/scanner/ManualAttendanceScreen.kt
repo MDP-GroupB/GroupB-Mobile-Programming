@@ -112,7 +112,10 @@ fun ManualAttendanceContent(
 
         if (uiState.submittedMessage != null) {
             Card(
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFDFF5E1)),
+                colors = CardDefaults.cardColors(
+                    containerColor = Color(0xFFDFF5E1),
+                    contentColor = Color(0xFF1C1B1F)
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("manualSubmittedBanner")

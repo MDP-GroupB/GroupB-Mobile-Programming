@@ -165,6 +165,7 @@ class ManualAttendanceViewModel(
                         scannedAtMillis = nowMillis,
                         scannedByUid = repository.currentScannerUid(),
                         points = cachedEvent.points,
+                        eventStartMillis = cachedEvent.startTimeMillis,
                         eventEndMillis = cachedEvent.endTimeMillis,
                         syncState = "PENDING"
                     )

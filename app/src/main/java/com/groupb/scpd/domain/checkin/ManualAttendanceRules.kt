@@ -39,12 +39,8 @@ object ManualAttendanceRules {
         if (uid.isEmpty()) return ManualAttendanceProblem.NO_STUDENT_SELECTED
         if (uid in alreadyRecordedUserIds) return ManualAttendanceProblem.ALREADY_RECORDED
 
-        if (eventStartMillis > 0L) {
-            val opens = CheckInWindow.opensAtMillis(eventStartMillis)
-            val closes = CheckInWindow.closesAtMillis(eventStartMillis)
-            if (nowMillis < opens || nowMillis > closes) {
-                return ManualAttendanceProblem.OUTSIDE_WINDOW
-            }
+        if (eventStartMillis <= 0L || !CheckInWindow.isOpen(eventStartMillis, nowMillis)) {
+            return ManualAttendanceProblem.OUTSIDE_WINDOW
         }
 
         if (reason.trim().isEmpty()) return ManualAttendanceProblem.MISSING_REASON

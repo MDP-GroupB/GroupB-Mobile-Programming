@@ -34,6 +34,9 @@ class AttendanceUploadWorker(
         } catch (_: IOException) {
             // Offline or transient Firestore UNAVAILABLE error — let WorkManager retry with backoff.
             Result.retry()
+        } catch (_: ScannerSignedOutException) {
+            // Scanner is signed out — keep rows PENDING and retry once they sign back in.
+            Result.retry()
         } catch (_: IllegalArgumentException) {
             // e.g. scanner is temporarily signed out — retry later.
             Result.retry()

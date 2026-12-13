@@ -2,8 +2,10 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="scpd_pass_seeds_encrypted.xml" />
+        <exclude domain="file" path="proposal_drafts" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="scpd_pass_seeds_encrypted.xml" />
+        <exclude domain="file" path="proposal_drafts" />
     </device-transfer>
 </data-extraction-rules>

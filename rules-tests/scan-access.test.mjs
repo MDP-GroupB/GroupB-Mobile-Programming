@@ -89,6 +89,25 @@ test('allowed: the event manager can add a team member by email', async () => {
 test("denied: another club's manager cannot add to this event's team", async () => {
   await assertFails(setDoc(doc(as(env, 'manager2'), `events/${EVENT}/team/student2@example.com`), member('student2')));
 });
+test('allowed: the event manager can toggle canReview on a team member', async () => {
+  await assertSucceeds(updateDoc(doc(as(env, 'manager'), `events/${EVENT}/team/committee@example.com`), { canReview: true }));
+});
+test('denied: updating a team member cannot alter fields other than canReview', async () => {
+  await assertFails(updateDoc(doc(as(env, 'manager'), `events/${EVENT}/team/committee@example.com`), { canReview: true, name: 'Spoofed' }));
+});
+test('denied: creating a team member cannot forge addedBy', async () => {
+  await assertFails(setDoc(doc(as(env, 'manager'), `events/${EVENT}/team/student2@example.com`), { ...member('student2'), addedBy: 'admin' }));
+});
+
+// Unimplemented subcollections remain closed by default
+for (const sub of ['waitlist', 'revisions']) {
+  test(`denied: signed-in user cannot write to events/${EVENT}/${sub}`, async () => {
+    await assertFails(setDoc(doc(as(env, 'student1'), `events/${EVENT}/${sub}/doc1`), { spam: true }));
+  });
+  test(`denied: signed-in user cannot read events/${EVENT}/${sub}`, async () => {
+    await assertFails(getDoc(doc(as(env, 'student1'), `events/${EVENT}/${sub}/doc1`)));
+  });
+}
 
 // Home: "am I on any event team?"
 test('allowed: a team member can find their own team entries (Home)', async () => {

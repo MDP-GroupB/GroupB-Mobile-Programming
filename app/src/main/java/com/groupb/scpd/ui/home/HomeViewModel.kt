@@ -11,6 +11,7 @@ import com.groupb.scpd.data.model.UserProfile
 import com.groupb.scpd.data.model.isAdmin
 import com.groupb.scpd.data.model.isManager
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,17 +35,24 @@ class HomeViewModel(private val repository: ScanAccessRepository) : ViewModel() 
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
 
     private var checkedEmail: String? = null
+    private var checkJob: Job? = null
 
     fun start(profile: UserProfile) {
         val email = profile.email.trim().lowercase()   // team IDs and officerEmails are lowercase
-        if (email == checkedEmail) return              // already checked for this user
-        checkedEmail = email
+        if (email == checkedEmail) return              // already checked successfully for this user
+        checkJob?.cancel()
         when {
-            profile.isAdmin -> _state.value = HomeUiState()
-            profile.isManager -> _state.value = HomeUiState(canScan = true, canReview = true)   // no lookup needed
-            else -> viewModelScope.launch {
+            profile.isAdmin -> {
+                checkedEmail = email
+                _state.value = HomeUiState()
+            }
+            profile.isManager -> {
+                checkedEmail = email
+                _state.value = HomeUiState(canScan = true, canReview = true)   // no lookup needed
+            }
+            else -> checkJob = viewModelScope.launch {
                 _state.value = try {
-                    if (repository.isClubOfficer(email)) {
+                    val result = if (repository.isClubOfficer(email)) {
                         HomeUiState(canScan = true, canReview = true)
                     } else {
                         HomeUiState(
@@ -52,10 +60,12 @@ class HomeViewModel(private val repository: ScanAccessRepository) : ViewModel() 
                             canReview = repository.isReviewerOnAnyTeam(email),
                         )
                     }
+                    checkedEmail = email   // cache only after a successful lookup so offline starts can retry
+                    result
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    HomeUiState()   // offline or refused: keep both buttons hidden
+                    HomeUiState()   // offline or refused: keep both buttons hidden and allow retry later
                 }
             }
         }

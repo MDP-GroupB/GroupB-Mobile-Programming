@@ -77,7 +77,7 @@ class ManageEventsViewModel(
     fun deleteDraft(proposal: ProposalSummary) {
         if (proposal.status != ProposalStatus.DRAFT) return   // only drafts can be deleted
         viewModelScope.launch {
-            draftStore.clear(proposal.id)
+            draftStore.clear(clubId, proposal.id)
             if (!proposal.onThisPhoneOnly) repository.deleteDraft(proposal.id)
             start(clubId)   // rebuild the list, so a phone-only draft disappears too
         }
@@ -122,9 +122,10 @@ class ManageEventsViewModel(
         clubId
     }
 
-    /** Every unfinished form autosaved on this phone, by id. */
+    /** Every unfinished form autosaved on this phone for the active club, by id. */
     private suspend fun draftsOnPhone(): Map<String, ProposalDraft> =
-        draftStore.savedIds().mapNotNull { id -> draftStore.load(id)?.let { id to it } }.toMap()
+        if (clubId.isBlank()) emptyMap()
+        else draftStore.savedIds(clubId).mapNotNull { id -> draftStore.load(clubId, id)?.let { id to it } }.toMap()
 
     companion object {
         const val MSG_OFFLINE = "No internet connection. Showing what was saved on this phone."

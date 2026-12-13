@@ -97,7 +97,7 @@ class ProposalFormViewModelTest {
         vm.start("robotics-club", null)
         vm.edit { it.copy(title = "Intro to Robotics Workshop") }
         advanceUntilIdle()
-        assertEquals("Intro to Robotics Workshop", store.load("proposal1")?.title)
+        assertEquals("Intro to Robotics Workshop", store.load("robotics-club", "proposal1")?.title)
     }
 
     @Test fun `reopening the form brings the answers back`() = runTest {
@@ -109,6 +109,15 @@ class ProposalFormViewModelTest {
         val reopened = newViewModel()
         reopened.start("robotics-club", "proposal1")
         assertEquals("BB80", reopened.state.value.draft.venue)
+    }
+
+    @Test fun `flushAutosave saves pending edits immediately without waiting for debounce`() = runTest {
+        val vm = newViewModel()
+        vm.start("robotics-club", null)
+        vm.edit { it.copy(title = "Saved Right Before Back") }
+        // Do not advance virtual time past AUTOSAVE_DELAY_MS; flush directly as when tapping Back.
+        vm.flushAutosave()
+        assertEquals("Saved Right Before Back", store.load("robotics-club", "proposal1")?.title)
     }
 
     @Test fun `next and back move between pages`() = runTest {
@@ -137,7 +146,7 @@ class ProposalFormViewModelTest {
         vm.submit()
         assertTrue(vm.state.value.submitted)
         assertEquals(listOf("proposal1"), repo.submitted)
-        assertNull(store.load("proposal1"))
+        assertNull(store.load("robotics-club", "proposal1"))
     }
 
     @Test fun `submitting offline keeps the answers and says so`() = runTest {
@@ -149,7 +158,7 @@ class ProposalFormViewModelTest {
         advanceUntilIdle()
         assertEquals(ProposalFormViewModel.MSG_OFFLINE, vm.state.value.message)
         assertFalse(vm.state.value.submitted)
-        assertEquals(complete, store.load("proposal1"))
+        assertEquals(complete, store.load("robotics-club", "proposal1"))
     }
 
     @Test fun `only the first save records the owner`() = runTest {
@@ -177,6 +186,6 @@ class ProposalFormViewModelTest {
         vm.edit { it.copy(title = "In") }
         vm.edit { it.copy(title = "Intro") }
         advanceUntilIdle()
-        assertEquals("Intro", store.load("proposal1")?.title)
+        assertEquals("Intro", store.load("robotics-club", "proposal1")?.title)
     }
 }

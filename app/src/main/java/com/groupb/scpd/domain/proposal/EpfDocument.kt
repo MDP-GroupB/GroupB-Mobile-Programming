@@ -1,8 +1,7 @@
 package com.groupb.scpd.domain.proposal
 
-import java.time.Instant
+import com.groupb.scpd.domain.common.ScpdDateTime
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -26,23 +25,22 @@ object EpfDocument {
     const val NONE_ADDED = "None added"
     const val NOT_COVERED = "Sections 4.0 and 7.0 to 11.0 of the paper EPF are not part of this app."
 
-    private val dateTime = DateTimeFormatter.ofPattern("d MMM yyyy, h:mm a", Locale.ENGLISH)
-
     /**
      * Every block of the PDF, in form order.
      * `approvedPoints` and `reviewNote` are the s-CPD office's decision, shown under the title
      * the same way the Manage events card shows them (approved: points; rejected: the reason).
-     * `zone` is the time zone for the dates; tests pass a fixed one so they give the same result anywhere.
+     * `zone` is the time zone for the dates; defaults to campus time (Asia/Kuala_Lumpur) and
+     * tests can pass a fixed zone (e.g. UTC) so they give the same result anywhere.
      */
     fun build(
         draft: ProposalDraft,
         clubName: String,
         status: ProposalStatus,
-        zone: ZoneId = ZoneId.systemDefault(),
+        zone: ZoneId = ScpdDateTime.CAMPUS_ZONE,
         approvedPoints: Int? = null,
         reviewNote: String? = null,
     ): List<EpfBlock> = buildList {
-        fun date(millis: Long?) = millis?.let { Instant.ofEpochMilli(it).atZone(zone).format(dateTime) } ?: NOT_PROVIDED
+        fun date(millis: Long?) = millis?.let { ScpdDateTime.formatDateTime(it, zone) } ?: NOT_PROVIDED
         fun text(value: String) = value.trim().ifEmpty { NOT_PROVIDED }
 
         add(EpfBlock.Title(TITLE, "$clubName · ${status.label}"))

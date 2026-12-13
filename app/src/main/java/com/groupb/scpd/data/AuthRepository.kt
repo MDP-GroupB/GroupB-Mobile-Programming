@@ -5,6 +5,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.groupb.scpd.data.model.UserProfile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 import java.io.IOException
 
@@ -57,7 +58,7 @@ class FirebaseAuthRepository(
         return try {
             // Offline, Firestore answers from its saved copy if it has one
             db.collection("users").document(uid).get().await().toObject(UserProfile::class.java)
-        } catch (e: kotlinx.coroutines.CancellationException) {
+        } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             null   // cannot load the profile (e.g. offline with no saved copy): show the sign-in form

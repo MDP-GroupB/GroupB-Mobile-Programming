@@ -74,6 +74,12 @@ interface ScannerDao {
     @Query("SELECT * FROM pending_attendance WHERE syncState = 'PENDING'")
     suspend fun getAllUnsyncedAttendance(): List<PendingAttendanceEntity>
 
+    @Query("SELECT * FROM pending_attendance WHERE syncState = 'PENDING' AND scannedByUid = :scannerUid")
+    suspend fun getUnsyncedAttendanceForScanner(scannerUid: String): List<PendingAttendanceEntity>
+
+    @Query("SELECT COUNT(*) FROM pending_attendance WHERE syncState = 'PENDING' AND scannedByUid = :scannerUid")
+    suspend fun countUnsyncedAttendanceForScanner(scannerUid: String): Int
+
     @Query("UPDATE pending_attendance SET syncState = :newState WHERE eventId = :eventId AND userId = :userId")
     suspend fun updateSyncState(eventId: String, userId: String, newState: String)
 
