@@ -7,6 +7,7 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Build
@@ -114,6 +115,7 @@ private fun copyPassCodeToClipboard(context: Context, code: String) {
 fun PassScreen(
     modifier: Modifier = Modifier,
     uidOverride: String? = null,
+    isDebugBuild: Boolean = (LocalContext.current.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0,
     appContainer: AppContainer = (LocalContext.current.applicationContext as ScpdApp).container
 ) {
     val context = LocalContext.current
@@ -239,7 +241,8 @@ fun PassScreen(
                         ReadyPassContent(
                             uid = state.uid,
                             activeBooking = selected,
-                            secretSeed = seed
+                            secretSeed = seed,
+                            isDebugBuild = isDebugBuild
                         )
                     }
                 }
@@ -290,7 +293,8 @@ private fun PassUnavailableCard(
 private fun ReadyPassContent(
     uid: String,
     activeBooking: ActivePassBooking,
-    secretSeed: String
+    secretSeed: String,
+    isDebugBuild: Boolean
 ) {
     val context = LocalContext.current
     val eventId = activeBooking.eventId
@@ -446,23 +450,25 @@ private fun ReadyPassContent(
                             text = "Student: ${activeBooking.booking.studentName.ifBlank { uid }} (${activeBooking.booking.maskedId})",
                             style = MaterialTheme.typography.labelMedium
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = currentPayload.ifEmpty { "Generating..." },
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        OutlinedButton(
-                            onClick = {
-                                if (currentPayload.isNotEmpty()) {
-                                    copyPassCodeToClipboard(context, currentPayload)
-                                    copiedFeedback = true
-                                }
-                            },
-                            enabled = currentPayload.isNotEmpty(),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(if (copiedFeedback) "Code copied!" else "Copy code")
+                        if (isDebugBuild) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = currentPayload.ifEmpty { "Generating..." },
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    if (currentPayload.isNotEmpty()) {
+                                        copyPassCodeToClipboard(context, currentPayload)
+                                        copiedFeedback = true
+                                    }
+                                },
+                                enabled = currentPayload.isNotEmpty(),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(if (copiedFeedback) "Code copied!" else "Copy pass code (Debug test tool)")
+                            }
                         }
                     }
                 }
