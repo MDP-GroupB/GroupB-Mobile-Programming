@@ -26,7 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,13 +66,15 @@ fun ReviewerScreen(
     onReject: (ReviewRequestItem, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var rejectingTarget by remember { mutableStateOf<ReviewRequestItem?>(null) }
-    var rejectReason by remember { mutableStateOf("") }
+    // rememberSaveable keeps the open dialog and typed reason when the screen rotates
+    var rejectingPath by rememberSaveable { mutableStateOf<String?>(null) }
+    var rejectReason by rememberSaveable { mutableStateOf("") }
+    val rejectingTarget = state.requests.firstOrNull { it.documentPath == rejectingPath }
 
     rejectingTarget?.let { target ->
         val isProcessingTarget = target.documentPath in state.processingPaths
         AlertDialog(
-            onDismissRequest = { if (!isProcessingTarget) rejectingTarget = null },
+            onDismissRequest = { if (!isProcessingTarget) rejectingPath = null },
             title = { Text("Reject Attendance Request") },
             text = {
                 Column {
@@ -92,7 +94,7 @@ fun ReviewerScreen(
                     enabled = rejectReason.isNotBlank() && !isProcessingTarget,
                     onClick = {
                         onReject(target, rejectReason)
-                        rejectingTarget = null
+                        rejectingPath = null
                         rejectReason = ""
                     }
                 ) {
@@ -102,7 +104,7 @@ fun ReviewerScreen(
             dismissButton = {
                 TextButton(
                     enabled = !isProcessingTarget,
-                    onClick = { rejectingTarget = null }
+                    onClick = { rejectingPath = null }
                 ) {
                     Text("Cancel")
                 }
@@ -201,7 +203,7 @@ fun ReviewerScreen(
                                     enabled = !isProcessing,
                                     onClick = {
                                         rejectReason = ""
-                                        rejectingTarget = item
+                                        rejectingPath = item.documentPath
                                     }
                                 ) {
                                     Text("Reject")

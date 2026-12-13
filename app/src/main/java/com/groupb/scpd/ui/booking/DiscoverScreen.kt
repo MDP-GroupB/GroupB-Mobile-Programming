@@ -27,6 +27,7 @@ fun DiscoverScreen(
         onSearchQueryChange = viewModel::onSearchQueryChange,
         onClubSelected = viewModel::onClubSelected,
         onEventClick = onEventClick,
+        onClearFilters = viewModel::clearFilters,
     )
 }
 
@@ -36,6 +37,7 @@ fun DiscoverContent(
     onSearchQueryChange: (String) -> Unit,
     onClubSelected: (String) -> Unit,
     onEventClick: (Event) -> Unit,
+    onClearFilters: () -> Unit = {},
 ) {
     val clubs = uiState.clubs
     val filteredEvents = uiState.filteredEvents
@@ -84,7 +86,7 @@ fun DiscoverContent(
 
             uiState.errorMessage != null -> {
                 Text(
-                    text = "Failed to load events: ${uiState.errorMessage}",
+                    text = uiState.errorMessage,
                     color = MaterialTheme.colorScheme.error
                 )
             }
@@ -94,10 +96,18 @@ fun DiscoverContent(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "No approved events found.",
-                        textAlign = TextAlign.Center
-                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "No events found",
+                            textAlign = TextAlign.Center
+                        )
+                        if (uiState.hasActiveFilters) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            OutlinedButton(onClick = onClearFilters) {
+                                Text("Clear filters")
+                            }
+                        }
+                    }
                 }
             }
 

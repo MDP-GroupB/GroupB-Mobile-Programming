@@ -28,7 +28,11 @@ data class DiscoverUiState(
                 event.clubName.contains(searchQuery, ignoreCase = true)
             val matchesClub = selectedClub == ALL_CLUBS || event.clubName == selectedClub
             matchesSearch && matchesClub
-        }
+        }.sortedBy { it.startTimeMillis }   // S2: soonest first
+
+    /** True when a search or club filter is on, so the empty state can offer "Clear filters". */
+    val hasActiveFilters: Boolean
+        get() = searchQuery.isNotBlank() || selectedClub != ALL_CLUBS
 
     companion object {
         const val ALL_CLUBS = "All clubs"
@@ -80,5 +84,9 @@ class DiscoverViewModel(
 
     fun onClubSelected(club: String) {
         _state.update { it.copy(selectedClub = club) }
+    }
+
+    fun clearFilters() {
+        _state.update { it.copy(searchQuery = "", selectedClub = DiscoverUiState.ALL_CLUBS) }
     }
 }

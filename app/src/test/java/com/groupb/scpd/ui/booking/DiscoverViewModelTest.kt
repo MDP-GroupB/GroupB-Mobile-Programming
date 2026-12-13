@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -95,6 +96,33 @@ class DiscoverViewModelTest {
 
         // Selecting "All clubs" shows everything again
         vm.onClubSelected(DiscoverUiState.ALL_CLUBS)
+        assertEquals(3, vm.state.value.filteredEvents.size)
+    }
+
+    @Test
+    fun `lists events soonest first and clear filters resets search and club`() = runTest {
+        val later = roboticsEvent.copy(startTimeMillis = 3_000L)
+        val soonest = chessEvent.copy(startTimeMillis = 1_000L)
+        val middle = aiEvent.copy(startTimeMillis = 2_000L)
+        val repo = FakeDiscoverBookingRepository().apply {
+            eventsFlow.value = listOf(later, soonest, middle)
+        }
+        val vm = DiscoverViewModel(repo)
+
+        // S2: soonest first
+        assertEquals(listOf(soonest, middle, later), vm.state.value.filteredEvents)
+        assertFalse(vm.state.value.hasActiveFilters)
+
+        // A search that matches nothing turns on "Clear filters"
+        vm.onSearchQueryChange("no such event")
+        vm.onClubSelected("Chess Club")
+        assertTrue(vm.state.value.filteredEvents.isEmpty())
+        assertTrue(vm.state.value.hasActiveFilters)
+
+        // Clear filters brings every event back
+        vm.clearFilters()
+        assertEquals("", vm.state.value.searchQuery)
+        assertEquals(DiscoverUiState.ALL_CLUBS, vm.state.value.selectedClub)
         assertEquals(3, vm.state.value.filteredEvents.size)
     }
 }

@@ -86,6 +86,7 @@ fun EventDetailsScreen(
         Text("Venue: ${event.venue}")
         Text("Start: $startDate")
         Text("End: $endDate")
+        Text("Booking closes: ${ScpdDateTime.formatDateTime(cutoffMillis)} (15 minutes before the start)")
 
         Text(
             text = "Places left: $placesLeft / ${event.capacity}"
@@ -105,6 +106,13 @@ fun EventDetailsScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(bookingButtonLabel)
+        }
+        if (event.status == "approved" && System.currentTimeMillis() >= cutoffMillis) {
+            Text(
+                "Booking closed 15 minutes before the start, so the committee's check-in list is final. " +
+                        "You can still attend, but s-CPD points are only given for booked places.",
+                style = MaterialTheme.typography.bodySmall
+            )
         }
 
 
