@@ -45,6 +45,7 @@ fun ManageEventsRoute(
     onOpenProposal: (String) -> Unit,
     onOpenTeam: (String) -> Unit,
     onBack: () -> Unit,
+    readOnly: Boolean = false,   // president/VP: they can view the club's proposals but not create or change them
 ) {
     val viewModel: ManageEventsViewModel = viewModel(factory = ManageEventsViewModel.Factory)
     // Runs every time this screen is shown, so a form just left on this phone appears at once.
@@ -66,6 +67,7 @@ fun ManageEventsRoute(
         onBack = onBack,
         onDeleteDraft = viewModel::deleteDraft,
         onDismissApproved = viewModel::dismissApproved,
+        readOnly = readOnly,
         onExportPdf = { proposal ->
             exportId = proposal.id
             saveFile.launch(EpfDocument.fileName(proposal.title))   // the suggested file name
@@ -84,19 +86,29 @@ fun ManageEventsScreen(
     onExportPdf: (ProposalSummary) -> Unit,
     onBack: () -> Unit = {},
     onDismissApproved: (ProposalSummary) -> Unit = {},
+    readOnly: Boolean = false,
 ) {
     // The draft waiting for "Delete?" to be confirmed, or null when no question is open.
     var toDelete by remember { mutableStateOf<ProposalSummary?>(null) }
     // The proposal waiting for "Export as PDF?" to be confirmed, or null when no question is open.
     var toExport by remember { mutableStateOf<ProposalSummary?>(null) }
 
-    AppScreen(title = "Manage Events", onBack = onBack) {
+    AppScreen(title = if (readOnly) "Club Events" else "Manage Events", onBack = onBack) {
         Column(
             modifier = Modifier.fillMaxSize().padding(start = 20.dp, top = 16.dp, end = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // The main action sits at the top, so it is the first thing the manager sees.
-            AppButton(onClick = onNewProposal, modifier = Modifier.fillMaxWidth()) { Text("+ New proposal") }
+            if (readOnly) {
+                Text(
+                    "View only. Your club's event manager creates and submits proposals; " +
+                        "you can follow their status and copy approved event IDs for the scanner.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                AppButton(onClick = onNewProposal, modifier = Modifier.fillMaxWidth()) { Text("+ New proposal") }
+            }
 
             state.message?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             state.exportMessage?.let {
@@ -122,6 +134,7 @@ fun ManageEventsScreen(
                             onDelete = { toDelete = proposal },
                             onExport = { toExport = proposal },
                             exporting = state.exporting,
+                            readOnly = readOnly,
                         )
                     }
                 }
@@ -130,7 +143,7 @@ fun ManageEventsScreen(
     }
 
     // A new approval: tell the manager straight away and give them the event ID for the committee's scanner.
-    state.newlyApproved?.let { approved ->
+    state.newlyApproved?.takeUnless { readOnly }?.let { approved ->
         AlertDialog(
             onDismissRequest = { onDismissApproved(approved) },
             title = { Text("Event approved 🎉") },
@@ -187,6 +200,7 @@ private fun ProposalCard(
     onDelete: () -> Unit,
     onExport: () -> Unit,
     exporting: Boolean,
+    readOnly: Boolean = false,
 ) {
     AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -212,18 +226,18 @@ private fun ProposalCard(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (proposal.canEdit) {
+                if (proposal.canEdit && !readOnly) {
                     AppButton(onClick = { onOpen(proposal.id) }) {
                         Text(if (proposal.status == ProposalStatus.REJECTED) "Edit and resubmit" else "Continue")
                     }
                 }
                 // C3: only an approved event has a team (people who can scan it).
                 if (proposal.status == ProposalStatus.APPROVED) {
-                    AppButton(onClick = { onOpenTeam(proposal.id) }) { Text("Event team") }
+                    if (!readOnly) AppButton(onClick = { onOpenTeam(proposal.id) }) { Text("Event team") }
                     // Only the approved EPF is official, so only it can be exported.
                     TextButton(onClick = onExport, enabled = !exporting) { Text("Export as PDF") }
                 }
-                if (proposal.status == ProposalStatus.DRAFT) {
+                if (proposal.status == ProposalStatus.DRAFT && !readOnly) {
                     TextButton(onClick = onDelete) { Text("Delete", color = MaterialTheme.colorScheme.error) }
                 }
             }

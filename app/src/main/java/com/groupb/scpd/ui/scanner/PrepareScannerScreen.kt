@@ -91,8 +91,6 @@ fun PrepareScannerContent(
                 style = MaterialTheme.typography.bodyMedium
             )
 
-            topContent()
-
             OutlinedTextField(
                 value = uiState.eventIdInput,
                 onValueChange = onEventIdChanged,
@@ -121,6 +119,12 @@ fun PrepareScannerContent(
                 } else {
                     Text("Find Event")
                 }
+            }
+
+            // The club's event list (manager/president/VP) sits under Find Event and disappears once an
+            // event is found, so only that one event shows. Changing the ID brings the list back.
+            if (uiState.foundEvent == null && !uiState.isConfirmed) {
+                topContent()
             }
 
             uiState.foundEvent?.let { preview ->

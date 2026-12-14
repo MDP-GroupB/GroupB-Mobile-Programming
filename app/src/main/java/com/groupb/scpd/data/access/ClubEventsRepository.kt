@@ -9,6 +9,8 @@ data class ClubEvent(val id: String, val title: String, val startMillis: Long?)
 /** The approved events of the clubs this person runs (event manager, president or VP). */
 interface ClubEventsRepository {
     suspend fun approvedEventsOfMyClubs(email: String, managedClubId: String?): List<ClubEvent>
+    /** The clubs where this email is president or VP (clubs.officerEmails). */
+    suspend fun officerClubIds(email: String): List<String>
 }
 
 class FirestoreClubEventsRepository(
@@ -17,11 +19,7 @@ class FirestoreClubEventsRepository(
 
     override suspend fun approvedEventsOfMyClubs(email: String, managedClubId: String?): List<ClubEvent> {
         // Clubs where this email is president or VP (officerEmails), plus the club they manage
-        val officerClubs = db.collection("clubs")
-            .whereArrayContains("officerEmails", email)
-            .get().await()
-            .documents.map { it.id }
-        val clubIds = (officerClubs + listOfNotNull(managedClubId)).distinct()
+        val clubIds = (officerClubIds(email) + listOfNotNull(managedClubId?.takeIf { it.isNotBlank() })).distinct()
 
         // Only approved events: the rules let any signed-in user read those, so the query is allowed
         return clubIds.flatMap { clubId ->
@@ -38,4 +36,10 @@ class FirestoreClubEventsRepository(
                 }
         }.sortedBy { it.startMillis ?: Long.MAX_VALUE }
     }
+
+    override suspend fun officerClubIds(email: String): List<String> =
+        db.collection("clubs")
+            .whereArrayContains("officerEmails", email)
+            .get().await()
+            .documents.map { it.id }
 }

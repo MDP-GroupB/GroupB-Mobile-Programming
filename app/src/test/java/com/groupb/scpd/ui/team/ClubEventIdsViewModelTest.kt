@@ -25,6 +25,11 @@ class ClubEventIdsViewModelTest {
                 listOf(ClubEvent("aB3x9KqL2mPz", "Intro to Robotics Workshop", 1_800_000_000_000L))
             } else emptyList()
         }
+
+        override suspend fun officerClubIds(email: String): List<String> {
+            if (offline) throw IOException("offline")
+            return if (email == "president@example.com") listOf("robotics-club") else emptyList()
+        }
     }
 
     private val president = UserProfile(name = "President", email = "President@Example.com")
@@ -55,5 +60,31 @@ class ClubEventIdsViewModelTest {
         val vm = ClubEventIdsViewModel(FakeClubEvents(offline = true))
         vm.start(president)
         assertTrue(vm.events.value.isEmpty())
+    }
+
+    // Club Events (view only) for the president and VP
+
+    @Test fun `the president gets their club to view`() = runTest {
+        val vm = OfficerClubViewModel(FakeClubEvents())
+        vm.start(president)
+        assertEquals("robotics-club", vm.clubId.value)
+    }
+
+    @Test fun `the event manager uses Manage Events instead`() = runTest {
+        val vm = OfficerClubViewModel(FakeClubEvents())
+        vm.start(manager)
+        assertEquals(null, vm.clubId.value)
+    }
+
+    @Test fun `a committee member or student has no club to view`() = runTest {
+        val vm = OfficerClubViewModel(FakeClubEvents())
+        vm.start(committee)
+        assertEquals(null, vm.clubId.value)
+    }
+
+    @Test fun `offline the view-only card is simply not shown`() = runTest {
+        val vm = OfficerClubViewModel(FakeClubEvents(offline = true))
+        vm.start(president)
+        assertEquals(null, vm.clubId.value)
     }
 }
