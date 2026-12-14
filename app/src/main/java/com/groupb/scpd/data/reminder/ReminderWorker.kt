@@ -39,15 +39,20 @@ class ReminderWorker(
     }
 
     /**
-     * Checks the booking is still confirmed, so a booking cancelled on another phone gets no reminder.
+     * Checks the event is not cancelled and the booking is still confirmed, so a cancelled event
+     * or a booking cancelled on another phone gets no reminder.
      * With no connection and no saved copy we cannot tell, so we remind anyway
      * (the limit Part 1 names: an offline phone learns about a cancellation late).
      */
     private suspend fun stillBooked(eventId: String): Boolean {
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return false   // signed out: no reminders
         return try {
-            val booking = FirebaseFirestore.getInstance()
-                .collection("events").document(eventId)
+            val db = FirebaseFirestore.getInstance()
+            val event = db.collection("events").document(eventId).get().await()
+            if (event.exists() && event.getString("status").equals("cancelled", ignoreCase = true)) {
+                return false
+            }
+            val booking = db.collection("events").document(eventId)
                 .collection("bookings").document(uid)
                 .get().await()
             booking.exists() && booking.getString("status") == "confirmed"

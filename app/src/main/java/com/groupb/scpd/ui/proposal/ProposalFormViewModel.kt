@@ -37,6 +37,7 @@ data class ProposalFormUiState(
     val problems: List<ProposalProblem> = emptyList(), // questions marked in red after Submit
     val message: String? = null,                       // e.g. "Draft saved"
     val submitted: Boolean = false,
+    val loadError: String? = null,                     // non-null if an existing online proposal failed to load
 ) {
     /** The first problem: the page Submit jumps to. */
     val problem: ProposalProblem? get() = problems.firstOrNull()
@@ -59,7 +60,8 @@ class ProposalFormViewModel(
 
     private var started = false
     private var clubId = ""
-    private var firstSave = true          // the first save also records owner and creation time
+    private var requestedProposalId: String? = null
+    private var firstSave: Boolean? = true // null while offline fallback leaves Firestore existence unknown
     private var submitAttempted = false   // red marks only appear after the first Submit
 
     private var autosaveJob: Job? = null   // the one autosave waiting or running
@@ -70,19 +72,70 @@ class ProposalFormViewModel(
         if (started) return   // already open, e.g. after the screen rotates
         started = true
         this.clubId = clubId
+        this.requestedProposalId = proposalId
+        loadForm(clubId, proposalId)
+    }
+
+    /** Retries loading an existing proposal after an offline/network load failure. */
+    fun retry() {
+        if (_state.value.loading || _state.value.loadError == null) return
+        _state.update { it.copy(loading = true, loadError = null) }
+        loadForm(clubId, requestedProposalId)
+    }
+
+    private fun loadForm(clubId: String, proposalId: String?) {
         viewModelScope.launch {
             val id = proposalId ?: repository.newProposalId()
-            val savedOnline = if (proposalId == null) null else runCatching { repository.load(id) }.getOrNull()
-            firstSave = savedOnline == null
             val savedOnPhone = draftStore.load(clubId, id)   // newest answers, typed on this phone
-            _state.update {
-                it.copy(proposalId = id, draft = savedOnPhone ?: savedOnline ?: ProposalDraft(), loading = false)
+            if (proposalId == null) {
+                firstSave = true
+                _state.update {
+                    it.copy(
+                        proposalId = id,
+                        draft = savedOnPhone ?: ProposalDraft(),
+                        loading = false,
+                        loadError = null,
+                    )
+                }
+                return@launch
+            }
+            try {
+                val savedOnline = repository.load(id)
+                firstSave = (savedOnline == null)
+                _state.update {
+                    it.copy(
+                        proposalId = id,
+                        draft = savedOnPhone ?: savedOnline ?: ProposalDraft(),
+                        loading = false,
+                        loadError = null,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (savedOnPhone != null) {
+                    // Offline with a phone draft: allow editing, and resolve firstSave once back online.
+                    firstSave = null
+                    _state.update {
+                        it.copy(proposalId = id, draft = savedOnPhone, loading = false, loadError = null)
+                    }
+                } else {
+                    _state.update {
+                        it.copy(
+                            proposalId = id,
+                            loading = false,
+                            loadError = if (e is IOException) MSG_LOAD_OFFLINE else MSG_LOAD_FAILED,
+                        )
+                    }
+                }
             }
         }
     }
 
     /** Called for every answer the manager types or picks. Also autosaves on the phone (Storage lecture). */
     fun edit(change: (ProposalDraft) -> ProposalDraft) {
+        val initial = _state.value
+        if (initial.loading || initial.loadError != null) return
         _state.update {
             val updated = change(it.draft)
             it.copy(
@@ -116,7 +169,7 @@ class ProposalFormViewModel(
     fun flushAutosave() {
         if (!hasPendingAutosave) return
         val current = _state.value
-        if (current.proposalId.isEmpty() || current.submitted || clubId.isEmpty()) return
+        if (current.proposalId.isEmpty() || current.submitted || current.loadError != null || clubId.isEmpty()) return
         autosaveJob?.cancel()
         hasPendingAutosave = false
         val targetScope = flushScope ?: CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -152,10 +205,11 @@ class ProposalFormViewModel(
     /** Saves to Firestore as a draft, so the manager can finish it later, even on another phone. */
     fun saveDraft() {
         val current = _state.value
-        if (current.loading || current.submitting) return
+        if (current.loading || current.submitting || current.loadError != null) return
         viewModelScope.launch {
             try {
-                repository.saveDraft(current.proposalId, current.draft, owner(), firstSave)
+                val isFirstSave = resolveFirstSave(current.proposalId)
+                repository.saveDraft(current.proposalId, current.draft, owner(), isFirstSave)
                 firstSave = false
                 _state.update { it.copy(message = MSG_DRAFT_SAVED) }
             } catch (e: CancellationException) {
@@ -171,7 +225,7 @@ class ProposalFormViewModel(
     /** Checks every answer; marks the problems in red, or sends the proposal for approval. */
     fun submit() {
         val current = _state.value
-        if (current.loading || current.submitting) return   // stops double taps
+        if (current.loading || current.submitting || current.loadError != null) return   // stops double taps
         submitAttempted = true
         val problems = ProposalRules.allProblems(current.draft, now())
         if (problems.isNotEmpty()) {
@@ -182,7 +236,8 @@ class ProposalFormViewModel(
         _state.update { it.copy(submitting = true, problems = emptyList(), message = null) }
         viewModelScope.launch {
             try {
-                repository.submit(current.proposalId, current.draft, owner(), firstSave)
+                val isFirstSave = resolveFirstSave(current.proposalId)
+                repository.submit(current.proposalId, current.draft, owner(), isFirstSave)
                 firstSave = false
                 hasPendingAutosave = false
                 autosaveJob?.cancelAndJoin()           // stop any autosave first, so it can't bring the draft back
@@ -200,6 +255,13 @@ class ProposalFormViewModel(
         }
     }
 
+    private suspend fun resolveFirstSave(id: String): Boolean {
+        firstSave?.let { return it }
+        val resolved = repository.load(id) == null
+        firstSave = resolved
+        return resolved
+    }
+
     /** Who the proposal belongs to: this manager and their club. */
     private suspend fun owner(): ProposalOwner {
         val uid = currentUserId() ?: throw SecurityException("Not signed in")
@@ -213,6 +275,8 @@ class ProposalFormViewModel(
         const val MSG_OFFLINE = "No internet connection. Your answers are kept; submit again when you're online."
         const val MSG_NOT_ALLOWED = "Only this club's event manager can submit proposals."
         const val MSG_FAILED = "Something went wrong. Please try again."
+        const val MSG_LOAD_OFFLINE = "No internet connection. Connect to load this proposal, then try again."
+        const val MSG_LOAD_FAILED = "Could not load this proposal. Please try again."
         const val AUTOSAVE_DELAY_MS = 300L      // 300 milliseconds, which is 0.3 seconds
 
         /** Builds the ViewModel with the repository and draft store from the AppContainer. */

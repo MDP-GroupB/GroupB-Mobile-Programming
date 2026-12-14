@@ -238,43 +238,34 @@ class FirebaseBookingRepository(
                         "Invalid event time"
                     }
 
-                    val hasConflict = BookingRules.hasTimeClash(
-                        newEvent = Event(
-                            startTimeMillis = startMillis,
-                            endTimeMillis = endMillis
-                        ),
-                        bookedEvents = schedule.confirmedEvents.map { booked ->
-                            Event(
-                                startTimeMillis = booked.startTimeMillis,
-                                endTimeMillis = booked.endTimeMillis
-                            )
-                        }
-                    )
-
-
-
-                    if (hasConflict) {
-                        val conflictingBooking =
-                            schedule.confirmedEvents.firstOrNull { booked ->
-                                BookingRules.hasTimeClash(
-                                    newEvent = Event(
-                                        startTimeMillis = startMillis,
-                                        endTimeMillis = endMillis
-                                    ),
-                                    bookedEvents = listOf(
-                                        Event(
-                                            startTimeMillis = booked.startTimeMillis,
-                                            endTimeMillis = booked.endTimeMillis
-                                        )
-                                    )
+                    val overlappingBookings = schedule.confirmedEvents.filter { booked ->
+                        BookingRules.hasTimeClash(
+                            newEvent = Event(
+                                startTimeMillis = startMillis,
+                                endTimeMillis = endMillis
+                            ),
+                            bookedEvents = listOf(
+                                Event(
+                                    startTimeMillis = booked.startTimeMillis,
+                                    endTimeMillis = booked.endTimeMillis
                                 )
-                            }
+                            )
+                        )
+                    }
 
-                        val conflictingTitle = conflictingBooking?.let { booked ->
-                            transaction.get(
-                                db.collection("events").document(booked.eventId)
-                            ).getString("title")
-                        }?.takeIf { it.isNotBlank() } ?: "another event"
+                    for (booked in overlappingBookings) {
+                        val bookedEventDoc = transaction.get(
+                            db.collection("events").document(booked.eventId)
+                        )
+                        // Organiser-cancelled events no longer take place, so they must not block booking another event.
+                        if (!bookedEventDoc.exists() ||
+                            bookedEventDoc.getString("status").equals("cancelled", ignoreCase = true)
+                        ) {
+                            continue
+                        }
+
+                        val conflictingTitle = bookedEventDoc.getString("title")
+                            ?.takeIf { it.isNotBlank() } ?: "another event"
 
                         throw IllegalStateException(
                             "This clashes with $conflictingTitle."

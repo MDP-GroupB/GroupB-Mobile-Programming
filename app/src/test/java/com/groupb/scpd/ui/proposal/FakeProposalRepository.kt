@@ -12,6 +12,7 @@ import java.io.IOException
 /** In-memory ProposalRepository for tests: no Firebase, no internet. */
 class FakeProposalRepository : ProposalRepository {
     var offline = false                                   // set true to pretend there is no internet
+    var loadError: Exception? = null                      // set to simulate load() failing before cache existed
     val saved = mutableMapOf<String, ProposalDraft>()     // what was saved, by id
     val firstSaves = mutableListOf<Boolean>()             // the firstSave flag of each save
     val submitted = mutableListOf<String>()               // ids that were submitted
@@ -38,7 +39,10 @@ class FakeProposalRepository : ProposalRepository {
         submitted += id
     }
 
-    override suspend fun load(id: String): ProposalDraft? = saved[id]
+    override suspend fun load(id: String): ProposalDraft? {
+        loadError?.let { throw it }
+        return saved[id]
+    }
 
     override fun clubProposals(clubId: String): Flow<List<ProposalSummary>> =
         if (offline) flow { throw IOException("No connection") } else clubList

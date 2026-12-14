@@ -32,6 +32,7 @@ class PostCutoffSyncWorker(
         if (eventId.isEmpty()) return Result.failure()
 
         val repository = (applicationContext as ScpdApp).container.scannerRepository
+        if (repository.currentScannerUid().isBlank()) return Result.success()
         return try {
             repository.downloadAndCacheBookings(eventId)
             Result.success()
@@ -48,9 +49,15 @@ class PostCutoffSyncWorker(
 
     companion object {
         private const val KEY_EVENT_ID = "event_id"
+        const val TAG = "scpd_post_cutoff_sync"
 
         private fun uniqueWorkName(eventId: String): String =
             "scpd_post_cutoff_sync_$eventId"
+
+        /** Cancels every scheduled post-cutoff roster refresh (called on sign-out). */
+        fun cancelAll(context: Context) {
+            WorkManager.getInstance(context).cancelAllWorkByTag(TAG)
+        }
 
         /**
          * Schedules a one-off roster sync right after T-15 if the cut-off is still in the future.
@@ -85,6 +92,7 @@ class PostCutoffSyncWorker(
                     WorkRequest.MIN_BACKOFF_MILLIS,
                     TimeUnit.MILLISECONDS
                 )
+                .addTag(TAG)
                 .build()
 
             workManager.enqueueUniqueWork(
