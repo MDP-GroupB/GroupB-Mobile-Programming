@@ -32,7 +32,10 @@ class BookingViewModel(
     fun refreshBooked() {
         viewModelScope.launch {
             try {
-                val ids = repository.myBookings().map { it.id }.toSet()
+                val ids = repository.myBookings()
+                    .filterNot { it.eventCancelled }
+                    .map { it.id }
+                    .toSet()
                 _state.value = _state.value.copy(bookedEventIds = ids)
             } catch (e: CancellationException) {
                 throw e

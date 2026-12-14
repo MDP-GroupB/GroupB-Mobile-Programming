@@ -105,6 +105,20 @@ class BookingViewModelTest {
     }
 
     @Test
+    fun refreshBookedIgnoresCancelledEvents() = runTest {
+        val repo = FakeBookingRepository()
+        repo.bookings = listOf(
+            BookedEvent("event1", "Robotics", "F1A15", 0L, eventCancelled = false),
+            BookedEvent("event2", "Cancelled Talk", "BB80", 0L, eventCancelled = true)
+        )
+        val vm = BookingViewModel(repo)
+
+        vm.refreshBooked()
+
+        assertEquals(setOf("event1"), vm.state.value.bookedEventIds)
+    }
+
+    @Test
     fun fullEventShowsCorrectMessage() = runTest {
         val repo = FakeBookingRepository()
         repo.bookingResult = Result.failure(

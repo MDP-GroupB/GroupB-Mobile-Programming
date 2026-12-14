@@ -5,6 +5,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.groupb.scpd.domain.booking.Booking
 import com.groupb.scpd.domain.checkin.CheckInWindow
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 
 data class ActivePassBooking(
@@ -83,6 +84,20 @@ class FirestorePassRepository(
             if (!status.equals("confirmed", ignoreCase = true)) return@mapNotNull null
 
             val eventId = doc.reference.parent.parent?.id ?: doc.id
+            val isEventCancelled = try {
+                val eventDoc = firestore.collection("events")
+                    .document(eventId)
+                    .get()
+                    .await()
+                eventDoc.exists() &&
+                    eventDoc.getString("status").equals("cancelled", ignoreCase = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Offline without a cached event document: keep the pass available for check-in.
+                false
+            }
+            if (isEventCancelled) return@mapNotNull null
             val booking = Booking(
                 userId = doc.getString("userId") ?: uid,
                 studentName = doc.getString("studentName") ?: "",
