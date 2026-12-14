@@ -119,7 +119,7 @@ fun PointsAndStatusScreen(
                         )
                     }
                 } else {
-                    items(data.records, key = { recordKey(it.id) }) { record ->
+                    items(data.records, key = { recordKey(it.eventId, it.id) }) { record ->
                         val status = AttendanceStatusDisplay.fromRaw(record.rawStatus)
                         AppCard(Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(16.dp)) {
@@ -201,5 +201,7 @@ fun PointsAndStatusScreen(
 // history entry share the record id, and an award and its reversal do too, so using the raw id
 // as the key crashed with "duplicate key". Each list gets its own prefix, and history rows are
 // numbered, so every key on the screen is different.
-internal fun recordKey(recordId: String): String = "record-$recordId"
+// Attendance docs live at events/{eventId}/attendance/{studentUid}, so the doc id is the student's
+// uid and is the SAME for every record of one student: the key must include the event id too.
+internal fun recordKey(eventId: String, recordId: String): String = "record-$eventId-$recordId"
 internal fun historyKey(index: Int, recordId: String): String = "history-$index-$recordId"
