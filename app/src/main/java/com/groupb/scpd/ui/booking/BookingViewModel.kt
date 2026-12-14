@@ -7,6 +7,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class BookingUiState(
@@ -36,7 +37,17 @@ class BookingViewModel(
                     .filterNot { it.eventCancelled }
                     .map { it.id }
                     .toSet()
-                _state.value = _state.value.copy(bookedEventIds = ids)
+                _state.update { current ->
+                    val bookingRemoved = (current.bookedEventIds - ids).isNotEmpty()
+                    current.copy(
+                        bookedEventIds = ids,
+                        bookingMessage = if (bookingRemoved && current.bookingMessage == MSG_BOOKING_CONFIRMED) {
+                            null
+                        } else {
+                            current.bookingMessage
+                        }
+                    )
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -63,7 +74,7 @@ class BookingViewModel(
                 )
 
                 val message = if (result.isSuccess) {
-                    "Booking confirmed."
+                    MSG_BOOKING_CONFIRMED
                 } else {
                     val error = result.exceptionOrNull()
                         ?.message.orEmpty()
@@ -112,5 +123,9 @@ class BookingViewModel(
                 )
             }
         }
+    }
+
+    companion object {
+        const val MSG_BOOKING_CONFIRMED = "Booking confirmed."
     }
 }

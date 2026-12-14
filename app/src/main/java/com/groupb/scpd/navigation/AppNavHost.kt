@@ -300,7 +300,10 @@ fun AppNavHost(
                     isBooking = bookingState.isBooking,
                     bookingMessage = bookingState.bookingMessage,
                     isBooked = event.id in bookingState.bookedEventIds,
-                    onMyBookings = dropUnlessResumed { navController.navigate(Routes.MY_BOOKINGS) }
+                    onMyBookings = dropUnlessResumed {
+                        bookingViewModel.clearMessage()
+                        navController.navigate(Routes.MY_BOOKINGS)
+                    }
                 )
             }
         }

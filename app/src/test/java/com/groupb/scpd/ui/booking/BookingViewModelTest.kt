@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -116,6 +117,35 @@ class BookingViewModelTest {
         vm.refreshBooked()
 
         assertEquals(setOf("event1"), vm.state.value.bookedEventIds)
+    }
+
+    @Test
+    fun refreshBookedClearsConfirmationMessageWhenBookingCancelled() = runTest {
+        val repo = FakeBookingRepository()
+        val vm = BookingViewModel(repo)
+
+        vm.bookEvent("event1", "Student", "203***11")
+        assertEquals("Booking confirmed.", vm.state.value.bookingMessage)
+        assertTrue("event1" in vm.state.value.bookedEventIds)
+
+        repo.bookings = emptyList()
+        vm.refreshBooked()
+
+        assertNull(vm.state.value.bookingMessage)
+        assertFalse("event1" in vm.state.value.bookedEventIds)
+    }
+
+    @Test
+    fun refreshBookedKeepsConfirmationMessageWhileStillBooked() = runTest {
+        val repo = FakeBookingRepository()
+        val vm = BookingViewModel(repo)
+
+        vm.bookEvent("event1", "Student", "203***11")
+        repo.bookings = listOf(BookedEvent("event1", "Robotics", "F1A15", 0L))
+        vm.refreshBooked()
+
+        assertEquals("Booking confirmed.", vm.state.value.bookingMessage)
+        assertTrue("event1" in vm.state.value.bookedEventIds)
     }
 
     @Test
