@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -17,6 +15,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.groupb.scpd.ui.common.AppCard
+import com.groupb.scpd.ui.common.AppOutlinedButton
 
 /**
  * One column of an EditableTable: its heading, how to read its value from a row,
@@ -51,7 +51,7 @@ fun <T> EditableTable(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         rows.forEachIndexed { index, row ->
-            OutlinedCard(Modifier.fillMaxWidth()) {
+            AppCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("$rowName ${index + 1}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
@@ -80,6 +80,6 @@ fun <T> EditableTable(
             }
         }
         error?.let { ErrorText(it) }
-        OutlinedButton(onClick = { onChange(rows + newRow()) }, modifier = Modifier.fillMaxWidth()) { Text(addLabel) }
+        AppOutlinedButton(onClick = { onChange(rows + newRow()) }, modifier = Modifier.fillMaxWidth()) { Text(addLabel) }
     }
 }

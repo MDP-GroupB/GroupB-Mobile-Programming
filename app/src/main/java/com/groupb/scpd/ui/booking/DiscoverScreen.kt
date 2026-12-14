@@ -1,7 +1,8 @@
 package com.groupb.scpd.ui.booking
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -14,11 +15,17 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.groupb.scpd.domain.booking.Event
 import com.groupb.scpd.domain.common.ScpdDateTime
+import com.groupb.scpd.ui.common.AppCard
+import com.groupb.scpd.ui.common.AppOutlinedButton
+import com.groupb.scpd.ui.common.AppScreen
+import com.groupb.scpd.ui.common.LoadingContent
+import com.groupb.scpd.ui.common.StatusBadge
 
 @Composable
 fun DiscoverScreen(
     viewModel: DiscoverViewModel,
-    onEventClick: (Event) -> Unit
+    onEventClick: (Event) -> Unit,
+    onBack: () -> Unit = {},
 ) {
     val uiState by viewModel.state.collectAsStateWithLifecycle()
 
@@ -27,6 +34,8 @@ fun DiscoverScreen(
         onSearchQueryChange = viewModel::onSearchQueryChange,
         onClubSelected = viewModel::onClubSelected,
         onEventClick = onEventClick,
+        onClearFilters = viewModel::clearFilters,
+        onBack = onBack,
     )
 }
 
@@ -36,56 +45,46 @@ fun DiscoverContent(
     onSearchQueryChange: (String) -> Unit,
     onClubSelected: (String) -> Unit,
     onEventClick: (Event) -> Unit,
+    onClearFilters: () -> Unit = {},
+    onBack: () -> Unit = {},
 ) {
     val clubs = uiState.clubs
     val filteredEvents = uiState.filteredEvents
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .safeDrawingPadding()
-            .padding(16.dp)
-    ) {
-        Text(
-            text = "Discover Events",
-            style = MaterialTheme.typography.headlineMedium
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        OutlinedTextField(
-            value = uiState.searchQuery,
-            onValueChange = onSearchQueryChange,
-            label = { Text("Search events or clubs") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+    AppScreen(title = "Discover Events", onBack = onBack) {
+        Column(
+            modifier = Modifier.padding(start = 20.dp, top = 16.dp, end = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(clubs) { club ->
-                FilterChip(
-                    selected = uiState.selectedClub == club,
-                    onClick = { onClubSelected(club) },
-                    label = { Text(club) }
-                )
+            OutlinedTextField(
+                value = uiState.searchQuery,
+                onValueChange = onSearchQueryChange,
+                label = { Text("Search events or clubs") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(clubs) { club ->
+                    FilterChip(
+                        selected = uiState.selectedClub == club,
+                        onClick = { onClubSelected(club) },
+                        label = { Text(club) }
+                    )
+                }
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
-
         when {
-            uiState.isLoading -> {
-                CircularProgressIndicator()
-            }
+            uiState.isLoading -> LoadingContent()
 
             uiState.errorMessage != null -> {
                 Text(
-                    text = "Failed to load events: ${uiState.errorMessage}",
-                    color = MaterialTheme.colorScheme.error
+                    text = uiState.errorMessage,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(20.dp)
                 )
             }
 
@@ -94,60 +93,57 @@ fun DiscoverContent(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "No approved events found.",
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-
-            else -> {
-                LazyColumn(
-                    verticalArrangement =
-                        Arrangement.spacedBy(12.dp)
-                ) {
-                    items(
-                        filteredEvents,
-                        key = { it.id }
-                    ) { event ->
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    onEventClick(event)
-                                }
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp)
-                            ) {
-                                Text(
-                                    text = event.title,
-                                    style = MaterialTheme
-                                        .typography.titleLarge
-                                )
-
-                                Spacer(
-                                    modifier = Modifier.height(6.dp)
-                                )
-
-                                Text("Organiser: ${event.clubName}")
-                                Text("Venue: ${event.venue}")
-
-                                Text("Date: ${ScpdDateTime.formatDateTime(event.startTimeMillis)}")
-
-                                val placesLeft =
-                                    (event.capacity - event.bookedCount)
-                                        .coerceAtLeast(0)
-
-                                Text("Places left: $placesLeft")
-                                Text(
-                                    "Points: ${event.points ?: "TBD"}"
-                                )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "No events found",
+                            textAlign = TextAlign.Center
+                        )
+                        if (uiState.hasActiveFilters) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            AppOutlinedButton(onClick = onClearFilters) {
+                                Text("Clear filters")
                             }
                         }
                     }
                 }
             }
+
+            else -> {
+                LazyColumn(
+                    contentPadding = PaddingValues(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(filteredEvents, key = { it.id }) { event ->
+                        EventCard(event, onClick = { onEventClick(event) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** One event in the list. */
+@Composable
+private fun EventCard(event: Event, onClick: () -> Unit) {
+    val placesLeft = (event.capacity - event.bookedCount).coerceAtLeast(0)
+
+    AppCard(Modifier.fillMaxWidth(), onClick = onClick) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = ScpdDateTime.formatDateTime(event.startTimeMillis),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f)
+                )
+                StatusBadge(event.points?.let { "+$it pts" } ?: "Points TBD")
+            }
+            Text(event.title, style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = "${event.clubName}\n${event.venue} • $placesLeft places left",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

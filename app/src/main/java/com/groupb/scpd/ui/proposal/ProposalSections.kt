@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -24,6 +23,7 @@ import com.groupb.scpd.domain.proposal.ProposalProblem
 import com.groupb.scpd.domain.proposal.ProposalProblem.*
 import com.groupb.scpd.domain.proposal.ProposalRules
 import com.groupb.scpd.domain.proposal.TimelineRow
+import com.groupb.scpd.ui.common.AppCard
 
 /** How a page asks for a change: "take the form and give back a changed copy". */
 typealias Edit = ((ProposalDraft) -> ProposalDraft) -> Unit
@@ -229,7 +229,7 @@ fun BudgetSection(draft: ProposalDraft, problems: List<ProposalProblem>, onEdit:
         error = error?.takeIf { d.expenses.any { !Budget.isComplete(it) } },
     ) { rows -> onEdit { it.copy(details = it.details.copy(expenses = rows)) } }
 
-    OutlinedCard(Modifier.fillMaxWidth()) {
+    AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             TotalLine("Total income", Budget.total(d.income))
             TotalLine("Total expenses", Budget.total(d.expenses))

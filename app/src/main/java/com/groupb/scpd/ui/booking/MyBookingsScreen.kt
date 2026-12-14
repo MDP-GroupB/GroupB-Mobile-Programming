@@ -1,20 +1,16 @@
 package com.groupb.scpd.ui.booking
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -22,11 +18,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.groupb.scpd.domain.booking.BookedEvent
 import com.groupb.scpd.domain.common.ScpdDateTime
+import com.groupb.scpd.ui.common.AppCard
+import com.groupb.scpd.ui.common.AppOutlinedButton
+import com.groupb.scpd.ui.common.AppScreen
+import com.groupb.scpd.ui.common.LoadingContent
+import com.groupb.scpd.ui.common.StatusBadge
+import com.groupb.scpd.ui.theme.Danger
+import com.groupb.scpd.ui.theme.DangerContainer
+import com.groupb.scpd.ui.theme.Success
+import com.groupb.scpd.ui.theme.SuccessContainer
 
 @Composable
 fun MyBookingsScreen(
@@ -46,75 +52,60 @@ fun MyBookingsScreen(
         mutableStateOf<BookedEvent?>(null)
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .safeDrawingPadding()
-            .padding(16.dp)
-    ) {
-        Text(
-            "My bookings",
-            style = MaterialTheme.typography.headlineMedium
-        )
-
-        Spacer(Modifier.height(16.dp))
-
-        OutlinedButton(onClick = onBack) {
-            Text("Back")
-        }
-
-        Spacer(Modifier.height(24.dp))
-
-        if (cancellationMessage != null) {
-            Text(cancellationMessage ?: "")
-            Spacer(Modifier.height(12.dp))
-        }
+    AppScreen(title = "My Bookings", onBack = onBack) {
         when {
-            isLoading -> CircularProgressIndicator()
+            isLoading -> LoadingContent()
 
             errorMessage != null -> Text(
-                text = errorMessage ?: "",
-                color = MaterialTheme.colorScheme.error
-            )
-
-            bookings.isEmpty() -> Text(
-                "You have no confirmed bookings yet."
+                text = errorMessage,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(20.dp)
             )
 
             else -> LazyColumn(
+                contentPadding = PaddingValues(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                cancellationMessage?.let { message -> item { Text(message) } }
+
+                if (bookings.isEmpty()) {
+                    item { Text("You have no confirmed bookings yet.") }
+                }
+
                 items(bookings, key = { it.id }) { booking ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(Modifier.padding(16.dp)) {
+                    AppCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.weight(1f)) {
+                                    StatusBadge(ScpdDateTime.formatDateTime(booking.startMillis))
+                                }
+                                // SQA F05: a cancelled event must not look confirmed
+                                if (booking.eventCancelled) StatusBadge("Cancelled", DangerContainer, Danger)
+                                else StatusBadge("Confirmed", SuccessContainer, Success)
+                            }
+                            Text(booking.title, style = MaterialTheme.typography.titleMedium)
                             Text(
-                                booking.title,
-                                style = MaterialTheme.typography.titleMedium
+                                booking.venue,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-
-                            Spacer(Modifier.height(8.dp))
-
-                            Text("Venue: ${booking.venue}")
-
-                            Text("Date: ${ScpdDateTime.formatDateTime(booking.startMillis)}")
-                            Text("Status: Confirmed")
-                                Spacer(Modifier.height(12.dp))
-
-                                OutlinedButton(
-                                    onClick = {
-                                        pendingCancel = booking
-                                    },
-                                    enabled = cancellingId == null
+                            if (booking.eventCancelled) {
+                                Text(
+                                    "The organiser cancelled this event. It will not take place.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Danger
+                                )
+                            } else {
+                                AppOutlinedButton(
+                                    onClick = { pendingCancel = booking },
+                                    enabled = cancellingId == null,
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
-                                        if (cancellingId == booking.id)
-                                            "Cancelling..."
-                                        else
-                                            "Cancel Booking"
+                                        if (cancellingId == booking.id) "Cancelling..." else "Cancel Booking"
                                     )
                                 }
+                            }
                         }
                     }
                 }

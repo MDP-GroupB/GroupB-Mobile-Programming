@@ -5,18 +5,16 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,6 +32,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.groupb.scpd.domain.proposal.EpfDocument
 import com.groupb.scpd.domain.proposal.ProposalStatus
 import com.groupb.scpd.domain.proposal.ProposalSummary
+import com.groupb.scpd.ui.common.AppButton
+import com.groupb.scpd.ui.common.AppCard
+import com.groupb.scpd.ui.common.AppScreen
 
 /** Connects the Manage events screen to its ViewModel. Used by AppNavHost. */
 @Composable
@@ -42,6 +43,7 @@ fun ManageEventsRoute(
     onNewProposal: () -> Unit,
     onOpenProposal: (String) -> Unit,
     onOpenTeam: (String) -> Unit,
+    onBack: () -> Unit,
 ) {
     val viewModel: ManageEventsViewModel = viewModel(factory = ManageEventsViewModel.Factory)
     // Runs every time this screen is shown, so a form just left on this phone appears at once.
@@ -60,6 +62,7 @@ fun ManageEventsRoute(
 
     ManageEventsScreen(
         state, onNewProposal, onOpenProposal, onOpenTeam,
+        onBack = onBack,
         onDeleteDraft = viewModel::deleteDraft,
         onExportPdf = { proposal ->
             exportId = proposal.id
@@ -77,42 +80,47 @@ fun ManageEventsScreen(
     onOpenTeam: (String) -> Unit,
     onDeleteDraft: (ProposalSummary) -> Unit,
     onExportPdf: (ProposalSummary) -> Unit,
+    onBack: () -> Unit = {},
 ) {
     // The draft waiting for "Delete?" to be confirmed, or null when no question is open.
     var toDelete by remember { mutableStateOf<ProposalSummary?>(null) }
     // The proposal waiting for "Export as PDF?" to be confirmed, or null when no question is open.
     var toExport by remember { mutableStateOf<ProposalSummary?>(null) }
 
-    Column(
-        modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text("Manage events", style = MaterialTheme.typography.headlineSmall)
+    AppScreen(title = "Manage Events", onBack = onBack) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(start = 20.dp, top = 16.dp, end = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // The main action sits at the top, so it is the first thing the manager sees.
+            AppButton(onClick = onNewProposal, modifier = Modifier.fillMaxWidth()) { Text("+ New proposal") }
 
-        // The main action sits at the top, so it is the first thing the manager sees.
-        Button(onClick = onNewProposal, modifier = Modifier.fillMaxWidth()) { Text("+ New proposal") }
-
-        state.message?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        state.exportMessage?.let {
-            val failed = it != ManageEventsViewModel.MSG_PDF_SAVED
-            Text(it, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-        }
-
-        when {
-            state.loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+            state.message?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            state.exportMessage?.let {
+                val failed = it != ManageEventsViewModel.MSG_PDF_SAVED
+                Text(it, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
             }
-            state.proposals.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text("No proposals yet. Tap New proposal to start one.")
-            }
-            else -> LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(state.proposals, key = { it.id }) { proposal ->
-                    ProposalCard(
-                        proposal, onOpenProposal, onOpenTeam,
-                        onDelete = { toDelete = proposal },
-                        onExport = { toExport = proposal },
-                        exporting = state.exporting,
-                    )
+
+            when {
+                state.loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+                state.proposals.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text("No proposals yet. Tap New proposal to start one.")
+                }
+                else -> LazyColumn(
+                    Modifier.weight(1f),
+                    contentPadding = PaddingValues(bottom = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(state.proposals, key = { it.id }) { proposal ->
+                        ProposalCard(
+                            proposal, onOpenProposal, onOpenTeam,
+                            onDelete = { toDelete = proposal },
+                            onExport = { toExport = proposal },
+                            exporting = state.exporting,
+                        )
+                    }
                 }
             }
         }
@@ -161,7 +169,7 @@ private fun ProposalCard(
     onExport: () -> Unit,
     exporting: Boolean,
 ) {
-    OutlinedCard(Modifier.fillMaxWidth()) {
+    AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(proposal.title, style = MaterialTheme.typography.titleMedium)
             Text(
@@ -182,13 +190,13 @@ private fun ProposalCard(
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (proposal.canEdit) {
-                    Button(onClick = { onOpen(proposal.id) }) {
+                    AppButton(onClick = { onOpen(proposal.id) }) {
                         Text(if (proposal.status == ProposalStatus.REJECTED) "Edit and resubmit" else "Continue")
                     }
                 }
                 // C3: only an approved event has a team (people who can scan it).
                 if (proposal.status == ProposalStatus.APPROVED) {
-                    Button(onClick = { onOpenTeam(proposal.id) }) { Text("Event team") }
+                    AppButton(onClick = { onOpenTeam(proposal.id) }) { Text("Event team") }
                     // Only the approved EPF is official, so only it can be exported.
                     TextButton(onClick = onExport, enabled = !exporting) { Text("Export as PDF") }
                 }

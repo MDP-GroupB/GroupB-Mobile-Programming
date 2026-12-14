@@ -102,7 +102,9 @@ class FirebaseBookingRepository(
                     venue = eventDoc.getString("venue")
                         ?: "Unknown venue",
                     startMillis = eventDoc.getTimestamp("startTime")
-                        ?.toDate()?.time ?: fallbackStart
+                        ?.toDate()?.time ?: fallbackStart,
+                    // SQA F05: show the event's own status, not a fixed "Confirmed"
+                    eventCancelled = eventDoc.getString("status") == "cancelled"
                 )
             )
         }
@@ -158,177 +160,177 @@ class FirebaseBookingRepository(
             try {
                 db.runTransaction { transaction ->
 
-                // Read all documents before writing.
-                val eventDoc = transaction.get(eventRef)
-                val bookingDoc = transaction.get(bookingRef)
-                val scheduleDoc = transaction.get(scheduleRef)
+                    // Read all documents before writing.
+                    val eventDoc = transaction.get(eventRef)
+                    val bookingDoc = transaction.get(bookingRef)
+                    val scheduleDoc = transaction.get(scheduleRef)
 
-                check(eventDoc.exists()) {
-                    "Event not found"
-                }
-
-                if (bookingDoc.exists()) {
-                    check(
-                        bookingDoc.getString("status") == "cancelled" &&
-                                bookingDoc.getString("userId") == uid
-                    ) {
-                        "You have already booked this event"
+                    check(eventDoc.exists()) {
+                        "Event not found"
                     }
-                }
 
-                check(eventDoc.getString("status") == "approved") {
-                    "Event is not available for booking"
-                }
+                    if (bookingDoc.exists()) {
+                        check(
+                            bookingDoc.getString("status") == "cancelled" &&
+                                    bookingDoc.getString("userId") == uid
+                        ) {
+                            "You have already booked this event"
+                        }
+                    }
 
-                val capacity = eventDoc.getLong("capacity")
-                    ?: error("Missing event capacity")
+                    check(eventDoc.getString("status") == "approved") {
+                        "Event is not available for booking"
+                    }
 
-                val bookedCount = eventDoc.getLong("bookedCount")
-                    ?: error("Missing booking count")
+                    val capacity = eventDoc.getLong("capacity")
+                        ?: error("Missing event capacity")
 
-                check(
-                    capacity > 0 &&
-                            bookedCount >= 0 &&
-                            bookedCount < capacity
-                ) {
-                    "This event is fully booked"
-                }
+                    val bookedCount = eventDoc.getLong("bookedCount")
+                        ?: error("Missing booking count")
 
-                val start = eventDoc.getTimestamp("startTime")
-                    ?: error("Missing event start time")
+                    check(
+                        capacity > 0 &&
+                                bookedCount >= 0 &&
+                                bookedCount < capacity
+                    ) {
+                        "This event is fully booked"
+                    }
 
-                val end = eventDoc.getTimestamp("endTime")
-                    ?: error("Missing event end time")
+                    val start = eventDoc.getTimestamp("startTime")
+                        ?: error("Missing event start time")
 
-                val now = System.currentTimeMillis()
+                    val end = eventDoc.getTimestamp("endTime")
+                        ?: error("Missing event end time")
 
-                check(
-                    BookingRules.isBookingOpen(
-                        currentTimeMillis = now,
-                        eventStartMillis = start.toDate().time
-                    )
-                ) {
-                    "Booking has closed"
-                }
+                    val now = System.currentTimeMillis()
+
+                    check(
+                        BookingRules.isBookingOpen(
+                            currentTimeMillis = now,
+                            eventStartMillis = start.toDate().time
+                        )
+                    ) {
+                        "Booking has closed"
+                    }
 
 
-                // Create an empty schedule for first-time users.
-                // Existing users retain their stored schedule.
-                val schedule = if (scheduleDoc.exists()) {
-                    scheduleDoc.toObject(
-                        BookingSchedule::class.java
-                    ) ?: error("Invalid booking schedule data")
-                } else {
-                    BookingSchedule(
-                        userId = uid,
-                        confirmedEvents = emptyList()
-                    )
-                }
-
-                check(schedule.userId == uid) {
-                    "Invalid booking schedule owner"
-                }
-
-                val startMillis = start.toDate().time
-                val endMillis = end.toDate().time
-
-                check(startMillis < endMillis) {
-                    "Invalid event time"
-                }
-
-                val hasConflict = BookingRules.hasTimeClash(
-                    newEvent = Event(
-                        startTimeMillis = startMillis,
-                        endTimeMillis = endMillis
-                    ),
-                    bookedEvents = schedule.confirmedEvents.map { booked ->
-                        Event(
-                            startTimeMillis = booked.startTimeMillis,
-                            endTimeMillis = booked.endTimeMillis
+                    // Create an empty schedule for first-time users.
+                    // Existing users retain their stored schedule.
+                    val schedule = if (scheduleDoc.exists()) {
+                        scheduleDoc.toObject(
+                            BookingSchedule::class.java
+                        ) ?: error("Invalid booking schedule data")
+                    } else {
+                        BookingSchedule(
+                            userId = uid,
+                            confirmedEvents = emptyList()
                         )
                     }
-                )
 
+                    check(schedule.userId == uid) {
+                        "Invalid booking schedule owner"
+                    }
 
+                    val startMillis = start.toDate().time
+                    val endMillis = end.toDate().time
 
-                if (hasConflict) {
-                    val conflictingBooking =
-                        schedule.confirmedEvents.firstOrNull { booked ->
-                            BookingRules.hasTimeClash(
-                                newEvent = Event(
-                                    startTimeMillis = startMillis,
-                                    endTimeMillis = endMillis
-                                ),
-                                bookedEvents = listOf(
-                                    Event(
-                                        startTimeMillis = booked.startTimeMillis,
-                                        endTimeMillis = booked.endTimeMillis
-                                    )
-                                )
-                            )
-                        }
+                    check(startMillis < endMillis) {
+                        "Invalid event time"
+                    }
 
-                    val conflictingTitle = conflictingBooking?.let { booked ->
-                        transaction.get(
-                            db.collection("events").document(booked.eventId)
-                        ).getString("title")
-                    }?.takeIf { it.isNotBlank() } ?: "another event"
-
-                    throw IllegalStateException(
-                        "This clashes with $conflictingTitle."
-                    )
-                }
-
-
-                val bookingData = mapOf(
-                    "userId" to uid,
-                    "studentName" to studentName,
-                    "maskedId" to maskedId,
-                    "eventTitle" to (
-                            eventDoc.getString("title") ?: ""
-                            ),
-                    "eventStart" to start,
-                    "eventEnd" to end,
-                    "status" to "confirmed",
-                    "bookedAt" to FieldValue.serverTimestamp(),
-                    "cancelledAt" to null,
-                    "slotHashes" to passMaterial.slotHashes
-
-                )
-
-                // Append the event to the student's schedule.
-                val updatedSchedule = schedule.copy(
-                    confirmedEvents =
-                        schedule.confirmedEvents + ScheduledEvent(
-                            eventId = eventId,
+                    val hasConflict = BookingRules.hasTimeClash(
+                        newEvent = Event(
                             startTimeMillis = startMillis,
                             endTimeMillis = endMillis
+                        ),
+                        bookedEvents = schedule.confirmedEvents.map { booked ->
+                            Event(
+                                startTimeMillis = booked.startTimeMillis,
+                                endTimeMillis = booked.endTimeMillis
+                            )
+                        }
+                    )
+
+
+
+                    if (hasConflict) {
+                        val conflictingBooking =
+                            schedule.confirmedEvents.firstOrNull { booked ->
+                                BookingRules.hasTimeClash(
+                                    newEvent = Event(
+                                        startTimeMillis = startMillis,
+                                        endTimeMillis = endMillis
+                                    ),
+                                    bookedEvents = listOf(
+                                        Event(
+                                            startTimeMillis = booked.startTimeMillis,
+                                            endTimeMillis = booked.endTimeMillis
+                                        )
+                                    )
+                                )
+                            }
+
+                        val conflictingTitle = conflictingBooking?.let { booked ->
+                            transaction.get(
+                                db.collection("events").document(booked.eventId)
+                            ).getString("title")
+                        }?.takeIf { it.isNotBlank() } ?: "another event"
+
+                        throw IllegalStateException(
+                            "This clashes with $conflictingTitle."
                         )
-                )
+                    }
 
-                // Three writes in one atomic transaction.
-                transaction.set(
-                    bookingRef,
-                    bookingData
-                )
 
-                transaction.set(
-                    scheduleRef,
-                    updatedSchedule
-                )
+                    val bookingData = mapOf(
+                        "userId" to uid,
+                        "studentName" to studentName,
+                        "maskedId" to maskedId,
+                        "eventTitle" to (
+                                eventDoc.getString("title") ?: ""
+                                ),
+                        "eventStart" to start,
+                        "eventEnd" to end,
+                        "status" to "confirmed",
+                        "bookedAt" to FieldValue.serverTimestamp(),
+                        "cancelledAt" to null,
+                        "slotHashes" to passMaterial.slotHashes
 
-                transaction.update(
-                    eventRef,
-                    "bookedCount",
-                    bookedCount + 1
-                )
+                    )
+
+                    // Append the event to the student's schedule.
+                    val updatedSchedule = schedule.copy(
+                        confirmedEvents =
+                            schedule.confirmedEvents + ScheduledEvent(
+                                eventId = eventId,
+                                startTimeMillis = startMillis,
+                                endTimeMillis = endMillis
+                            )
+                    )
+
+                    // Three writes in one atomic transaction.
+                    transaction.set(
+                        bookingRef,
+                        bookingData
+                    )
+
+                    transaction.set(
+                        scheduleRef,
+                        updatedSchedule
+                    )
+
+                    transaction.update(
+                        eventRef,
+                        "bookedCount",
+                        bookedCount + 1
+                    )
                 }.await()
             } catch (txError: Exception) {
                 // Roll back the staged seed on definitive rejections (leaving it intact on ambiguous
                 // UNAVAILABLE/DEADLINE_EXCEEDED errors where the server might still have committed).
                 val isAmbiguousNetworkError = txError is FirebaseFirestoreException &&
-                    (txError.code == FirebaseFirestoreException.Code.UNAVAILABLE ||
-                        txError.code == FirebaseFirestoreException.Code.DEADLINE_EXCEEDED)
+                        (txError.code == FirebaseFirestoreException.Code.UNAVAILABLE ||
+                                txError.code == FirebaseFirestoreException.Code.DEADLINE_EXCEEDED)
                 if (!isAmbiguousNetworkError) {
                     if (previousSeed != null) {
                         seedStore.saveSeed(uid = uid, eventId = eventId, seed = previousSeed)

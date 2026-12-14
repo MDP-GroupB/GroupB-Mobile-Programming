@@ -2,19 +2,17 @@ package com.groupb.scpd.ui.reminder
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -32,6 +30,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.groupb.scpd.domain.reminder.ReminderLead
+import com.groupb.scpd.ui.common.AppCard
+import com.groupb.scpd.ui.common.AppScreen
 
 /** Connects the screen to its ViewModel and asks for the notification permission when needed. */
 @Composable
@@ -88,74 +88,71 @@ fun NotificationSettingsScreen(
     onOpenNotificationSettings: () -> Unit,
     onBack: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        TextButton(onClick = onBack, contentPadding = PaddingValues(0.dp)) { Text("← Home") }
-        Text("Notification settings", style = MaterialTheme.typography.headlineSmall)
-        Text(
-            "Get a reminder before events you have booked. Tap it to open My bookings and your attendance pass.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    AppScreen(title = "Notification Settings", onBack = onBack) {
+        Column(
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                "Get a reminder before events you have booked. Tap it to open My bookings and your attendance pass.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
 
-        OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                // The whole row is one switch, so it is easy to tap and reads well with TalkBack
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .toggleable(value = state.enabled, role = Role.Switch, onValueChange = onToggle),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text("Event reminders", style = MaterialTheme.typography.titleMedium)
-                    Switch(checked = state.enabled, onCheckedChange = null)
-                }
+            AppCard(Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // The whole row is one switch, so it is easy to tap and reads well with TalkBack
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .toggleable(value = state.enabled, role = Role.Switch, onValueChange = onToggle),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text("Event reminders", style = MaterialTheme.typography.titleMedium)
+                        Switch(checked = state.enabled, onCheckedChange = null)
+                    }
 
-                Text(
-                    "Remind me",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (state.enabled) MaterialTheme.colorScheme.onSurface
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Column(modifier = Modifier.selectableGroup()) {
-                    state.choices.forEach { lead ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .selectable(
-                                    selected = state.lead == lead,
-                                    enabled = state.enabled,   // the time only matters when reminders are on
-                                    role = Role.RadioButton,
-                                    onClick = { onLead(lead) },
-                                )
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = state.lead == lead, onClick = null, enabled = state.enabled)
-                            Text(lead.label, modifier = Modifier.padding(start = 8.dp))
+                    Text(
+                        "Remind me",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (state.enabled) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Column(modifier = Modifier.selectableGroup()) {
+                        state.choices.forEach { lead ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .selectable(
+                                        selected = state.lead == lead,
+                                        enabled = state.enabled,   // the time only matters when reminders are on
+                                        role = Role.RadioButton,
+                                        onClick = { onLead(lead) },
+                                    )
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(selected = state.lead == lead, onClick = null, enabled = state.enabled)
+                                Text(lead.label, modifier = Modifier.padding(start = 8.dp))
+                            }
                         }
                     }
                 }
             }
-        }
 
-        // Reminders are on (or the student just refused), but the phone will not show them: say so and offer the fix
-        val warning = when {
-            notificationsAllowed -> null
-            state.enabled -> NotificationSettingsViewModel.MSG_TURNED_OFF
-            else -> state.message
-        }
-        if (warning != null) {
-            OutlinedCard(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(warning, color = MaterialTheme.colorScheme.onErrorContainer)
-                    TextButton(onClick = onOpenNotificationSettings, modifier = Modifier.align(Alignment.End)) {
-                        Text("Open notification settings")
+            // Reminders are on (or the student just refused), but the phone will not show them: say so and offer the fix
+            val warning = when {
+                notificationsAllowed -> null
+                state.enabled -> NotificationSettingsViewModel.MSG_TURNED_OFF
+                else -> state.message
+            }
+            if (warning != null) {
+                AppCard(Modifier.fillMaxWidth(), containerColor = MaterialTheme.colorScheme.errorContainer) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(warning, color = MaterialTheme.colorScheme.onErrorContainer)
+                        TextButton(onClick = onOpenNotificationSettings, modifier = Modifier.align(Alignment.End)) {
+                            Text("Open notification settings")
+                        }
                     }
                 }
             }

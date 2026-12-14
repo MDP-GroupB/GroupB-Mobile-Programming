@@ -2,44 +2,44 @@ package com.groupb.scpd.ui.pass
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.groupb.scpd.data.pass.ReviewRequestItem
+import com.groupb.scpd.ui.common.AppButton
+import com.groupb.scpd.ui.common.AppCard
+import com.groupb.scpd.ui.common.AppOutlinedButton
+import com.groupb.scpd.ui.common.AppScreen
+import com.groupb.scpd.ui.common.HeaderPill
+import com.groupb.scpd.ui.common.LoadingContent
 
 /** Connects the Attendance Reviewer screen to ReviewerViewModel. Used by AppNavHost. */
 @Composable
 fun ReviewerRoute(
     modifier: Modifier = Modifier,
+    onBack: () -> Unit = {},
 ) {
     val viewModel: ReviewerViewModel = viewModel(factory = ReviewerViewModel.Factory)
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -53,6 +53,7 @@ fun ReviewerRoute(
         onRefresh = { viewModel.refresh() },
         onConfirm = viewModel::confirm,
         onReject = viewModel::reject,
+        onBack = onBack,
         modifier = modifier,
     )
 }
@@ -65,14 +66,17 @@ fun ReviewerScreen(
     onConfirm: (ReviewRequestItem) -> Unit,
     onReject: (ReviewRequestItem, String) -> Unit,
     modifier: Modifier = Modifier,
+    onBack: () -> Unit = {},
 ) {
-    var rejectingTarget by remember { mutableStateOf<ReviewRequestItem?>(null) }
-    var rejectReason by remember { mutableStateOf("") }
+    // rememberSaveable keeps the open dialog and typed reason when the screen rotates
+    var rejectingPath by rememberSaveable { mutableStateOf<String?>(null) }
+    var rejectReason by rememberSaveable { mutableStateOf("") }
+    val rejectingTarget = state.requests.firstOrNull { it.documentPath == rejectingPath }
 
     rejectingTarget?.let { target ->
         val isProcessingTarget = target.documentPath in state.processingPaths
         AlertDialog(
-            onDismissRequest = { if (!isProcessingTarget) rejectingTarget = null },
+            onDismissRequest = { if (!isProcessingTarget) rejectingPath = null },
             title = { Text("Reject Attendance Request") },
             text = {
                 Column {
@@ -88,11 +92,11 @@ fun ReviewerScreen(
                 }
             },
             confirmButton = {
-                Button(
+                AppButton(
                     enabled = rejectReason.isNotBlank() && !isProcessingTarget,
                     onClick = {
                         onReject(target, rejectReason)
-                        rejectingTarget = null
+                        rejectingPath = null
                         rejectReason = ""
                     }
                 ) {
@@ -102,7 +106,7 @@ fun ReviewerScreen(
             dismissButton = {
                 TextButton(
                     enabled = !isProcessingTarget,
-                    onClick = { rejectingTarget = null }
+                    onClick = { rejectingPath = null }
                 ) {
                     Text("Cancel")
                 }
@@ -110,47 +114,22 @@ fun ReviewerScreen(
         )
     }
 
-    Surface(
-        modifier = modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
+    AppScreen(
+        title = "Attendance Reviewer",
+        modifier = modifier,
+        onBack = onBack,
+        action = { HeaderPill("Refresh", onRefresh, enabled = !state.isLoading) },
     ) {
         if (state.isLoading) {
-            Column(
-                modifier = Modifier.fillMaxSize().safeDrawingPadding(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                CircularProgressIndicator()
-                Spacer(modifier = Modifier.height(12.dp))
-                Text("Loading review requests...")
-            }
-            return@Surface
+            LoadingContent(text = "Loading review requests...")
+            return@AppScreen
         }
 
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .safeDrawingPadding()
-                .padding(20.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Attendance Reviewer",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Button(onClick = onRefresh) {
-                        Text("Refresh")
-                    }
-                }
-            }
-
             state.statusMessage?.let { message ->
                 item {
                     Text(
@@ -170,12 +149,11 @@ fun ReviewerScreen(
                 }
             } else {
                 items(state.requests, key = { it.documentPath }) { item ->
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(14.dp)) {
+                    AppCard(Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(16.dp)) {
                             Text(
                                 text = item.eventTitle,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                                style = MaterialTheme.typography.titleMedium
                             )
                             Text(
                                 text = "Student: ${item.studentName} (${item.maskedId})",
@@ -197,17 +175,17 @@ fun ReviewerScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.End
                             ) {
-                                OutlinedButton(
+                                AppOutlinedButton(
                                     enabled = !isProcessing,
                                     onClick = {
                                         rejectReason = ""
-                                        rejectingTarget = item
+                                        rejectingPath = item.documentPath
                                     }
                                 ) {
                                     Text("Reject")
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Button(
+                                AppButton(
                                     enabled = !isProcessing,
                                     onClick = { onConfirm(item) }
                                 ) {
