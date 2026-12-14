@@ -29,12 +29,12 @@ The s-CPD platform is an Android application designed to help students discover 
 - **Unit tests** (run on your computer, no emulator): `./gradlew testDebugUnitTest` (on Windows: `.\gradlew testDebugUnitTest`)
   Covers sign-in and sign-out (the roster is cleared), Home's scanner access, the event proposal rules, budget sums, form, autosave and Manage events list, the event team (C3), booking rules (clash and cut-off), the pass code generator, the check-in window and slots, the QR code checker, the scanner ViewModels, Export as PDF, and event reminders (when to remind, keeping reminders in step with bookings, Notification settings).
 - **Instrumented tests** (need the emulator running): `./gradlew connectedDebugAndroidTest`
-  Covers the scanner's Room database (`ScannerDaoTest`).
+  Covers the scanner's Room database (`ScannerDaoTest`) and scanner Compose UI screens (`ScannerScreensUiTest`).
 - **Security Rules tests** (123 tests, run against the local Firestore emulator, never the real project):
-    1. Once: install [Node.js](https://nodejs.org) (LTS) and the Firebase CLI (`npm install -g firebase-tools`), then `cd rules-tests`, `npm install`, `cd ..`.
-    2. The emulator needs Java 21 or newer. Android Studio includes one; on Windows PowerShell:
-       `$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"; $env:Path = "$env:JAVA_HOME\bin;$env:Path"`
-    3. From the repository root: `firebase emulators:exec --only firestore --project demo-scpd "npm --prefix rules-tests test"`
+  1. Once: install [Node.js](https://nodejs.org) (LTS) and the Firebase CLI (`npm install -g firebase-tools`), then `cd rules-tests`, `npm install`, `cd ..`.
+  2. The emulator needs Java 21 or newer. Android Studio includes one; on Windows PowerShell:
+     `$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"; $env:Path = "$env:JAVA_HOME\bin;$env:Path"`
+  3. From the repository root: `firebase emulators:exec --only firestore --project demo-scpd "npm --prefix rules-tests test"`
 
   They cover who may scan and see an event team, every Part 1 cheating row (from home, old screenshot, repeated scan, scan after the event, fake QR, friend), fake points, the reviewer rules (C10), booking cut-off and capacity, and the private EPF document.
 
@@ -100,6 +100,8 @@ These are throwaway test accounts in our Firebase project. Do not reuse these pa
 4. [User Interface Design](docs/part1/ui-design.md)
 
 ### Part 2 — Implementation
+
+- [Part 2 Report (PDF)](docs/part2/part2-report.pdf): delivered scope, architecture, changes from Part 1, challenges, testing and validation
 - [Firestore schema](docs/part2/firestore-schema.md)
 - [Admin guide](docs/part2/admin-guide.md): how the s-CPD office approves proposals, assigns club managers and reverses points in the Firebase console (A1 to A3)
 
@@ -129,7 +131,9 @@ Add a row whenever you add a library, or use a tutorial or example code.
 | Firebase CLI (firebase-tools) | Deploying and testing Security Rules | A | MIT |
 | JUnit 4 | Unit tests | All | EPL 1.0 |
 | AndroidX Test / Espresso | UI tests | All | Apache 2.0 |
+| Compose UI Test (`androidx.compose.ui:ui-test-junit4`) | Automated Compose UI tests on the emulator | D | Apache 2.0 |
 | ZXing core | Drawing the pass QR code | C | Apache 2.0 |
+| Android Keystore (`android.security.keystore`, Android SDK) | AES-256-GCM encryption of local pass seeds stored in SharedPreferences | C | Apache 2.0 |
 | Room | Offline scanner storage | D | Apache 2.0 |
 | KSP (Kotlin Symbol Processing) | Generating Room's database code | D | Apache 2.0 |
 | kotlinx-coroutines-test | Testing ViewModels and coroutines | D | Apache 2.0 |
@@ -144,4 +148,6 @@ Add a row whenever you add a library, or use a tutorial or example code.
 | CameraX (`androidx.camera:*`) | Live camera preview and frame analysis for offline QR check-in | D | Apache 2.0 |
 | ML Kit Barcode Scanning (`com.google.mlkit:barcode-scanning`) | Bundled on-device offline QR code decoding | D | ML Kit Terms of Service |
 | Android PdfDocument (`android.graphics.pdf`, part of the Android SDK) | Export as PDF: drawing the EPF on A4 pages (outside the lectures; saving follows the Storage lecture's CreateDocument example) | A | Apache 2.0 |
-| Jetpack DataStore (`androidx.datastore:datastore-preferences`) | Saving each student's reminder settings (Storage lecture) | A | Apache 2.0 |
+| Jetpack DataStore (`androidx.datastore:datastore-preferences`) | Saving each student's reminder settings and one-time approval notices (Storage lecture) | A | Apache 2.0 |
+| Lucide Icons (`lucide.dev`, `res/drawable/ic_*.xml`) | 19 custom 24dp UI vector icons | All | ISC (portions derived from Feather Icons, MIT) |
+| Google Gemini (AI-assisted artwork) | Generating the s-CPD app icon foreground and sign-in logo (`scpd_logo.png`, `ic_launcher_logo_fg.png`) | A, D | AI-generated asset |
