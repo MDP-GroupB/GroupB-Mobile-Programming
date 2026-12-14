@@ -36,7 +36,7 @@ class OfficerClubViewModel(private val repository: ClubEventsRepository) : ViewM
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                null   // offline: the card is simply not shown
+                _clubId.value   // offline: keep the club already found (e.g. after rotating), otherwise no card
             }
         }
     }

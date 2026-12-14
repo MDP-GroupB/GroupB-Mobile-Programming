@@ -32,7 +32,7 @@ class ClubEventIdsViewModel(private val repository: ClubEventsRepository) : View
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                emptyList()   // offline or not allowed: the student can still type the ID
+                _events.value   // offline: keep what was already loaded (e.g. after rotating), otherwise still empty
             }
         }
     }
