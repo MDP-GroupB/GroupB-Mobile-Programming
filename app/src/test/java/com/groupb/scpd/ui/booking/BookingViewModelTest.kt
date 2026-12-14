@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -20,12 +21,13 @@ class BookingViewModelTest {
     private class FakeBookingRepository : BookingRepository {
         var bookingResult: Result<Unit> = Result.success(Unit)
         var bookCalls = 0
+        var bookings: List<BookedEvent> = emptyList()
 
         override fun approvedEvents(): Flow<List<Event>> =
             flowOf(emptyList())
 
         override suspend fun myBookings(): List<BookedEvent> =
-            emptyList()
+            bookings
 
         override suspend fun bookEvent(
             eventId: String,
@@ -51,6 +53,55 @@ class BookingViewModelTest {
         assertEquals("Booking confirmed.", vm.state.value.bookingMessage)
         assertFalse(vm.state.value.isBooking)
         assertEquals(1, repo.bookCalls)
+    }
+
+    // The Book button turns into a green "Booked" button after a successful booking.
+    @Test
+    fun bookingSuccessMarksEventBooked() = runTest {
+        val vm = BookingViewModel(FakeBookingRepository())
+
+        vm.bookEvent("event1", "Student", "203***11")
+
+        assertTrue("event1" in vm.state.value.bookedEventIds)
+    }
+
+    // Already booked (e.g. on another phone) also counts as booked.
+    @Test
+    fun alreadyBookedMarksEventBooked() = runTest {
+        val repo = FakeBookingRepository()
+        repo.bookingResult = Result.failure(IllegalStateException("You have already booked this event"))
+        val vm = BookingViewModel(repo)
+
+        vm.bookEvent("event1", "Student", "203***11")
+
+        assertTrue("event1" in vm.state.value.bookedEventIds)
+    }
+
+    // A failed booking (full) must not show "Booked".
+    @Test
+    fun failedBookingDoesNotMarkBooked() = runTest {
+        val repo = FakeBookingRepository()
+        repo.bookingResult = Result.failure(IllegalStateException("This event is fully booked"))
+        val vm = BookingViewModel(repo)
+
+        vm.bookEvent("event1", "Student", "203***11")
+
+        assertFalse("event1" in vm.state.value.bookedEventIds)
+    }
+
+    // Opening details loads existing bookings; a cancel in My bookings removes "Booked" on return.
+    @Test
+    fun refreshLoadsBookedEventsAndDropsCancelled() = runTest {
+        val repo = FakeBookingRepository()
+        repo.bookings = listOf(BookedEvent("event1", "Robotics", "F1A15", 0L))
+        val vm = BookingViewModel(repo)
+
+        vm.refreshBooked()
+        assertEquals(setOf("event1"), vm.state.value.bookedEventIds)
+
+        repo.bookings = emptyList()
+        vm.refreshBooked()
+        assertTrue(vm.state.value.bookedEventIds.isEmpty())
     }
 
     @Test

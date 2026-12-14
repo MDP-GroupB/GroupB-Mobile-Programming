@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,10 +18,13 @@ import androidx.compose.ui.unit.dp
 import com.groupb.scpd.domain.booking.Event
 import com.groupb.scpd.domain.common.ScpdDateTime
 import com.groupb.scpd.ui.common.AppButton
+import com.groupb.scpd.ui.common.AppOutlinedButton
 import com.groupb.scpd.ui.common.AppCard
 import com.groupb.scpd.ui.common.AppScreen
 import com.groupb.scpd.ui.common.SectionLabel
 import com.groupb.scpd.ui.common.StatusBadge
+import com.groupb.scpd.ui.theme.Success
+import com.groupb.scpd.ui.theme.White
 
 @Composable
 fun EventDetailsScreen(
@@ -28,7 +32,9 @@ fun EventDetailsScreen(
     onBack: () -> Unit,
     onBook: () -> Unit,
     isBooking: Boolean = false,
-    bookingMessage: String? = null
+    bookingMessage: String? = null,
+    isBooked: Boolean = false,              // this student already has a place
+    onMyBookings: () -> Unit = {}
 
 ) {
     val placesLeft = (event.capacity - event.bookedCount)
@@ -48,6 +54,7 @@ fun EventDetailsScreen(
             System.currentTimeMillis() < cutoffMillis
 
     val bookingButtonLabel = when {
+        isBooked -> "Booked \u2713"
         event.status != "approved" -> "Booking unavailable"
         placesLeft <= 0 -> "Event full"
         System.currentTimeMillis() >= cutoffMillis -> "Booking closed"
@@ -87,12 +94,25 @@ fun EventDetailsScreen(
 
             AppButton(
                 onClick = onBook,
-                enabled = bookingOpen && !isBooking,
-                modifier = Modifier.fillMaxWidth()
+                enabled = bookingOpen && !isBooking && !isBooked,
+                modifier = Modifier.fillMaxWidth(),
+                // Booked: keep the button green (not the grey "disabled" look) so the student sees it worked.
+                colors = if (isBooked) ButtonDefaults.buttonColors(
+                    disabledContainerColor = Success,
+                    disabledContentColor = White
+                ) else ButtonDefaults.buttonColors()
             ) {
                 Text(bookingButtonLabel)
             }
-            if (event.status == "approved" && System.currentTimeMillis() >= cutoffMillis) {
+            if (isBooked) {
+                AppOutlinedButton(
+                    onClick = onMyBookings,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("My bookings")
+                }
+            }
+            if (!isBooked && event.status == "approved" && System.currentTimeMillis() >= cutoffMillis) {
                 Text(
                     "Booking closed 15 minutes before the start, so the committee's check-in list is final. " +
                             "You can still attend, but s-CPD points are only given for booked places.",

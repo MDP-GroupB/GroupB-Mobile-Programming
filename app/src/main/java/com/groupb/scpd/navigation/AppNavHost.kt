@@ -270,6 +270,9 @@ fun AppNavHost(
                     }
                 )
             } else {
+                // Reload bookings each time details open (and when coming back from My bookings).
+                LaunchedEffect(event.id) { bookingViewModel.refreshBooked() }
+
                 EventDetailsScreen(
                     event = event,
 
@@ -295,7 +298,9 @@ fun AppNavHost(
                     },
 
                     isBooking = bookingState.isBooking,
-                    bookingMessage = bookingState.bookingMessage
+                    bookingMessage = bookingState.bookingMessage,
+                    isBooked = event.id in bookingState.bookedEventIds,
+                    onMyBookings = dropUnlessResumed { navController.navigate(Routes.MY_BOOKINGS) }
                 )
             }
         }
