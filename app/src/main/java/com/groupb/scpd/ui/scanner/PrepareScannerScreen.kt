@@ -39,7 +39,9 @@ import com.groupb.scpd.ui.theme.WarningContainer
 fun PrepareScannerScreen(
     modifier: Modifier = Modifier,
     onStartScanning: (String) -> Unit = {},
-    onBack: () -> Unit = {}
+    onBack: () -> Unit = {},
+    // Area A: the club's own events with their IDs, for the manager, president and VP only
+    clubEvents: @Composable (onUseEventId: (String) -> Unit) -> Unit = {},
 ) {
     val viewModel: PrepareScannerViewModel = viewModel(factory = PrepareScannerViewModel.Factory)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -52,7 +54,13 @@ fun PrepareScannerScreen(
         onRefreshRosterClick = viewModel::refreshCachedRoster,
         onStartScanning = { onStartScanning(uiState.confirmedEventId ?: uiState.eventIdInput.trim()) },
         onBack = onBack,
-        modifier = modifier
+        modifier = modifier,
+        topContent = {
+            clubEvents { eventId ->
+                viewModel.onEventIdChanged(eventId)
+                viewModel.findEvent()   // shows the confirmation card straight away
+            }
+        },
     )
 }
 
@@ -65,7 +73,8 @@ fun PrepareScannerContent(
     onRefreshRosterClick: () -> Unit,
     onStartScanning: () -> Unit,
     modifier: Modifier = Modifier,
-    onBack: () -> Unit = {}
+    onBack: () -> Unit = {},
+    topContent: @Composable () -> Unit = {},
 ) {
     val isBusy = uiState.isSearching || uiState.isDownloading
 
@@ -81,6 +90,8 @@ fun PrepareScannerContent(
                 text = "Enter the event code, confirm the event details, and download the roster so QR verification works offline.",
                 style = MaterialTheme.typography.bodyMedium
             )
+
+            topContent()
 
             OutlinedTextField(
                 value = uiState.eventIdInput,

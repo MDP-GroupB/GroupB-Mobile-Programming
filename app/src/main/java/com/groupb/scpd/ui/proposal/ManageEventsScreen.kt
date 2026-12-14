@@ -35,6 +35,7 @@ import com.groupb.scpd.domain.proposal.ProposalSummary
 import com.groupb.scpd.ui.common.AppButton
 import com.groupb.scpd.ui.common.AppCard
 import com.groupb.scpd.ui.common.AppScreen
+import com.groupb.scpd.ui.common.EventIdRow
 
 /** Connects the Manage events screen to its ViewModel. Used by AppNavHost. */
 @Composable
@@ -64,6 +65,7 @@ fun ManageEventsRoute(
         state, onNewProposal, onOpenProposal, onOpenTeam,
         onBack = onBack,
         onDeleteDraft = viewModel::deleteDraft,
+        onDismissApproved = viewModel::dismissApproved,
         onExportPdf = { proposal ->
             exportId = proposal.id
             saveFile.launch(EpfDocument.fileName(proposal.title))   // the suggested file name
@@ -81,6 +83,7 @@ fun ManageEventsScreen(
     onDeleteDraft: (ProposalSummary) -> Unit,
     onExportPdf: (ProposalSummary) -> Unit,
     onBack: () -> Unit = {},
+    onDismissApproved: (ProposalSummary) -> Unit = {},
 ) {
     // The draft waiting for "Delete?" to be confirmed, or null when no question is open.
     var toDelete by remember { mutableStateOf<ProposalSummary?>(null) }
@@ -124,6 +127,22 @@ fun ManageEventsScreen(
                 }
             }
         }
+    }
+
+    // A new approval: tell the manager straight away and give them the event ID for the committee's scanner.
+    state.newlyApproved?.let { approved ->
+        AlertDialog(
+            onDismissRequest = { onDismissApproved(approved) },
+            title = { Text("Event approved 🎉") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("\"${approved.title}\" was approved by the s-CPD office.")
+                    Text("Send this event ID to your committee. They type it into Committee tools › Prepare scanner.")
+                    EventIdRow(approved.id)
+                }
+            },
+            confirmButton = { TextButton(onClick = { onDismissApproved(approved) }) { Text("Done") } },
+        )
     }
 
     // Ask before deleting, because it cannot be undone.
@@ -184,7 +203,11 @@ private fun ProposalCard(
                     Text("Reason: $it", color = MaterialTheme.colorScheme.error)
                 }
                 ProposalStatus.PENDING -> Text("Waiting for the s-CPD office. Locked while it is reviewed.")
-                ProposalStatus.APPROVED -> Text("Approved points: ${proposal.points ?: "-"}. Locked, it can no longer be changed.")
+                ProposalStatus.APPROVED -> {
+                    Text("Approved points: ${proposal.points ?: "-"}. Locked, it can no longer be changed.")
+                    // Only the club sees Manage events, so the ID is never shown to students
+                    EventIdRow(proposal.id)
+                }
                 else -> Unit
             }
 

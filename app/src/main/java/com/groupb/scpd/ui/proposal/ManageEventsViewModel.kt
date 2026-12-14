@@ -6,7 +6,10 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.groupb.scpd.ScpdApp
+import com.groupb.scpd.data.proposal.ApprovedNoticeStore
+import com.groupb.scpd.data.proposal.DataStoreApprovedNoticeStore
 import com.groupb.scpd.data.proposal.EpfPdfExporter
+import com.groupb.scpd.data.proposal.InMemoryApprovedNoticeStore
 import com.groupb.scpd.data.proposal.ProposalDraftStore
 import com.groupb.scpd.data.proposal.ProposalRepository
 import com.groupb.scpd.domain.proposal.EpfDocument
@@ -31,6 +34,7 @@ data class ManageEventsUiState(
     val message: String? = null,
     val exporting: Boolean = false,        // true while a PDF is being made, so the buttons are disabled
     val exportMessage: String? = null,     // the result of the last Export as PDF
+    val newlyApproved: ProposalSummary? = null,   // an approval the manager has not seen yet: shown as a pop-up with the event ID
 )
 
 /** Manage events (C2): the club's proposals with their status, plus forms kept only on this phone. */
@@ -38,6 +42,7 @@ class ManageEventsViewModel(
     private val repository: ProposalRepository,
     private val draftStore: ProposalDraftStore,
     private val pdfExporter: EpfPdfExporter,
+    private val approvedNotices: ApprovedNoticeStore = InMemoryApprovedNoticeStore(),
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ManageEventsUiState())
@@ -66,11 +71,36 @@ class ManageEventsViewModel(
                     }
                 }
                 .collect { online ->
+                    val proposals = ProposalList.build(online, draftsOnPhone())
+                    val unseen = firstUnseenApproval(proposals)
                     _state.update {
-                        it.copy(loading = false, proposals = ProposalList.build(online, draftsOnPhone()), message = null)
+                        it.copy(loading = false, proposals = proposals, message = null, newlyApproved = unseen)
                     }
                 }
         }
+    }
+
+    /**
+     * The manager closed the "Event approved" pop-up: remember it, so it is not shown again,
+     * then show the next new approval if there is one.
+     */
+    fun dismissApproved(proposal: ProposalSummary) {
+        viewModelScope.launch {
+            approvedNotices.markSeen(proposal.id)
+            _state.update { it.copy(newlyApproved = firstUnseenApproval(it.proposals)) }
+        }
+    }
+
+    /** The first approved event the manager has not been told about yet, or null. */
+    private suspend fun firstUnseenApproval(proposals: List<ProposalSummary>): ProposalSummary? {
+        val seen = try {
+            approvedNotices.seen()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return null   // cannot tell: better no pop-up than the same one again and again
+        }
+        return proposals.firstOrNull { it.status == ProposalStatus.APPROVED && !it.onThisPhoneOnly && it.id !in seen }
     }
 
     /** Deletes a draft: the copy on this phone and, if it was saved online, the Firestore copy. */
@@ -142,6 +172,7 @@ class ManageEventsViewModel(
                     app.container.proposalRepository,
                     app.container.proposalDraftStore,
                     app.container.epfPdfExporter,
+                    DataStoreApprovedNoticeStore(app, app.container.currentUserId),
                 )
             }
         }

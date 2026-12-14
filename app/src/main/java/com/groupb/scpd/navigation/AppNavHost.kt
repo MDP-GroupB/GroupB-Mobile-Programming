@@ -45,6 +45,8 @@ import com.groupb.scpd.ui.scanner.PrepareScannerScreen
 import com.groupb.scpd.ui.scanner.ScanScreen
 import com.groupb.scpd.ui.signin.SignInScreen
 import com.groupb.scpd.ui.signin.SignInViewModel
+import com.groupb.scpd.ui.team.ClubEventIdsCard
+import com.groupb.scpd.ui.team.ClubEventIdsViewModel
 import com.groupb.scpd.ui.team.EventTeamRoute
 
 @Composable
@@ -341,11 +343,17 @@ fun AppNavHost(
         }
 
         composable(Routes.SCANNER_HOME) {
+            // Area A: the club's manager, president and VP see their club's event IDs here
+            val clubEventsViewModel: ClubEventIdsViewModel = viewModel(factory = ClubEventIdsViewModel.Factory)
+            val clubEvents by clubEventsViewModel.events.collectAsStateWithLifecycle()
+            LaunchedEffect(profile) { profile?.let { clubEventsViewModel.start(it) } }
+
             PrepareScannerScreen(
                 onBack = dropUnlessResumed { navController.popBackStack() },
                 onStartScanning = { eventId ->
                     navController.navigate(Routes.scanRoute(eventId))
-                }
+                },
+                clubEvents = { onUse -> ClubEventIdsCard(clubEvents, onUse) },
             )
         }
 

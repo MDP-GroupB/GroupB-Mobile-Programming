@@ -1,5 +1,6 @@
 package com.groupb.scpd.ui.proposal
 
+import com.groupb.scpd.data.proposal.InMemoryApprovedNoticeStore
 import com.groupb.scpd.data.proposal.ProposalDraftStore
 import com.groupb.scpd.domain.proposal.EpfBlock
 import com.groupb.scpd.domain.proposal.ProposalDraft
@@ -163,5 +164,31 @@ class ManageEventsViewModelTest {
         val vm = ManageEventsViewModel(repo, store, exporter)
         vm.start("robotics-club")
         assertNull(vm.state.value.exportMessage)
+    }
+
+    // "Event approved" pop-up with the event ID
+
+    @Test fun `a new approval pops up once with the event`() = runTest {
+        val notices = InMemoryApprovedNoticeStore()
+        val approved = ProposalSummary("aB3x9KqL", "Intro to Robotics Workshop", ProposalStatus.APPROVED, points = 2)
+        repo.clubList.value = listOf(approved)
+        val vm = ManageEventsViewModel(repo, store, exporter, notices)
+        vm.start("robotics-club")
+        assertEquals("aB3x9KqL", vm.state.value.newlyApproved?.id)
+
+        vm.dismissApproved(approved)
+        assertNull(vm.state.value.newlyApproved)
+
+        // Opening Manage events again: no second pop-up for the same event
+        val again = ManageEventsViewModel(repo, store, exporter, notices)
+        again.start("robotics-club")
+        assertNull(again.state.value.newlyApproved)
+    }
+
+    @Test fun `pending and draft proposals never pop up`() = runTest {
+        repo.clubList.value = listOf(pending)
+        val vm = ManageEventsViewModel(repo, store, exporter, InMemoryApprovedNoticeStore())
+        vm.start("robotics-club")
+        assertNull(vm.state.value.newlyApproved)
     }
 }
