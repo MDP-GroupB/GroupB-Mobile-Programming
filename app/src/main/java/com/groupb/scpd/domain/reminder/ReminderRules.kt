@@ -43,6 +43,7 @@ object ReminderRules {
         if (!settings.enabled) return emptyList()
         return bookings
             .filter { it.startMillis > 0L }   // 0 means the start time is unknown
+            .filter { !it.eventCancelled }     // no reminder for an event the office cancelled
             .map { PlannedReminder(it.id, it.title, it.venue, it.startMillis, it.startMillis - settings.lead.millis) }
             .filter { it.remindAtMillis > nowMillis }
     }

@@ -54,4 +54,9 @@ class ReminderRulesTest {
         assertEquals("At BB80. Tap to open My bookings and your attendance pass.", ReminderRules.text("BB80"))
         assertEquals("At the venue. Tap to open My bookings and your attendance pass.", ReminderRules.text(" "))
     }
+
+    @Test fun `a cancelled event gets no reminder`() {
+        val cancelled = workshop.copy(id = "e9", eventCancelled = true)
+        assertEquals(listOf("e1"), ReminderRules.plan(listOf(workshop, cancelled), hourBefore, now).map { it.eventId })
+    }
 }

@@ -205,7 +205,8 @@ fun PassScreen(
                     if (!state.seedAvailable || state.windowState == null) {
                         PassUnavailableCard(
                             eventTitle = selected.booking.eventTitle.ifBlank { selected.eventId },
-                            reason = "Pass unavailable: secret seed not found on this device. Passes cannot be transferred across devices."
+                            reason = "Your pass isn't on this phone (passes can't be moved between phones). " +
+                                    "At the event, ask a committee member to record your attendance with a manual check-in."
                         )
                     } else {
                         ReadyPassContent(

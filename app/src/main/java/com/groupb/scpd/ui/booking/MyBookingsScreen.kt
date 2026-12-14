@@ -29,6 +29,8 @@ import com.groupb.scpd.ui.common.AppOutlinedButton
 import com.groupb.scpd.ui.common.AppScreen
 import com.groupb.scpd.ui.common.LoadingContent
 import com.groupb.scpd.ui.common.StatusBadge
+import com.groupb.scpd.ui.theme.Danger
+import com.groupb.scpd.ui.theme.DangerContainer
 import com.groupb.scpd.ui.theme.Success
 import com.groupb.scpd.ui.theme.SuccessContainer
 
@@ -77,7 +79,9 @@ fun MyBookingsScreen(
                                 Box(Modifier.weight(1f)) {
                                     StatusBadge(ScpdDateTime.formatDateTime(booking.startMillis))
                                 }
-                                StatusBadge("Confirmed", SuccessContainer, Success)
+                                // SQA F05: a cancelled event must not look confirmed
+                                if (booking.eventCancelled) StatusBadge("Cancelled", DangerContainer, Danger)
+                                else StatusBadge("Confirmed", SuccessContainer, Success)
                             }
                             Text(booking.title, style = MaterialTheme.typography.titleMedium)
                             Text(
@@ -85,14 +89,22 @@ fun MyBookingsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            AppOutlinedButton(
-                                onClick = { pendingCancel = booking },
-                                enabled = cancellingId == null,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
+                            if (booking.eventCancelled) {
                                 Text(
-                                    if (cancellingId == booking.id) "Cancelling..." else "Cancel Booking"
+                                    "The organiser cancelled this event. It will not take place.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Danger
                                 )
+                            } else {
+                                AppOutlinedButton(
+                                    onClick = { pendingCancel = booking },
+                                    enabled = cancellingId == null,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        if (cancellingId == booking.id) "Cancelling..." else "Cancel Booking"
+                                    )
+                                }
                             }
                         }
                     }

@@ -39,7 +39,7 @@ class HomeSummaryViewModel(
             points?.let { value -> _state.update { it.copy(points = value) } }
         }
         viewModelScope.launch {
-            val count = loadOrNull { bookingRepository.myBookings().size }
+            val count = loadOrNull { bookingRepository.myBookings().count { !it.eventCancelled } }   // cancelled events don't count
             count?.let { value -> _state.update { it.copy(activeBookings = value) } }
         }
     }

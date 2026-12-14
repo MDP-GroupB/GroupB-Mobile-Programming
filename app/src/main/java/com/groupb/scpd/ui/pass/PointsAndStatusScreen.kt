@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -118,7 +119,7 @@ fun PointsAndStatusScreen(
                         )
                     }
                 } else {
-                    items(data.records, key = { it.id }) { record ->
+                    items(data.records, key = { recordKey(it.id) }) { record ->
                         val status = AttendanceStatusDisplay.fromRaw(record.rawStatus)
                         AppCard(Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(16.dp)) {
@@ -161,7 +162,7 @@ fun PointsAndStatusScreen(
                         )
                     }
                 } else {
-                    items(data.pointsSummary.history, key = { it.recordId }) { entry ->
+                    itemsIndexed(data.pointsSummary.history, key = { index, entry -> historyKey(index, entry.recordId) }) { _, entry ->
                         AppCard(Modifier.fillMaxWidth()) {
                             Row(
                                 modifier = Modifier
@@ -195,3 +196,10 @@ fun PointsAndStatusScreen(
         }
     }
 }
+
+// SQA F02: one LazyColumn shows both attendance records and points history. A record and its
+// history entry share the record id, and an award and its reversal do too, so using the raw id
+// as the key crashed with "duplicate key". Each list gets its own prefix, and history rows are
+// numbered, so every key on the screen is different.
+internal fun recordKey(recordId: String): String = "record-$recordId"
+internal fun historyKey(index: Int, recordId: String): String = "history-$index-$recordId"
