@@ -48,6 +48,7 @@ fun ProposalFormRoute(clubId: String, proposalId: String?, onDone: () -> Unit) {
             viewModel.flushAutosave()
             onDone()
         },
+        onRetry = viewModel::retry,
     )
 }
 
@@ -62,9 +63,28 @@ fun ProposalFormScreen(
     onSaveDraft: () -> Unit,
     onSubmit: () -> Unit,
     onDone: () -> Unit,
+    onRetry: () -> Unit = {},
 ) {
     if (state.loading) {
         AppScreen(title = "Event Proposal", onBack = onDone) { LoadingContent() }
+        return
+    }
+    state.loadError?.let { error ->
+        AppScreen(title = "Event Proposal", onBack = onDone) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    error,
+                    style = MaterialTheme.typography.bodyLarge,
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                AppButton(onClick = onRetry) { Text("Retry") }
+            }
+        }
         return
     }
     if (state.submitted) {

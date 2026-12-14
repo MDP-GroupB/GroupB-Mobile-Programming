@@ -21,6 +21,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import kotlinx.coroutines.test.advanceUntilIdle
+import java.io.IOException
 
 class ProposalFormViewModelTest {
 
@@ -187,5 +188,59 @@ class ProposalFormViewModelTest {
         vm.edit { it.copy(title = "Intro") }
         advanceUntilIdle()
         assertEquals("Intro", store.load("robotics-club", "proposal1")?.title)
+    }
+
+    @Test fun `opening an existing proposal offline without a phone copy shows an error and retry recovers`() = runTest {
+        repo.saved["e1"] = complete
+        repo.loadError = IOException("No connection")
+
+        val vm = newViewModel()
+        vm.start("robotics-club", "e1")
+
+        assertEquals(ProposalFormViewModel.MSG_LOAD_OFFLINE, vm.state.value.loadError)
+        // Edits/autosave must not write a blank draft over the online proposal while load failed.
+        vm.edit { it.copy(title = "Overwrite") }
+        advanceUntilIdle()
+        assertNull(store.load("robotics-club", "e1"))
+
+        repo.loadError = null
+        vm.retry()
+
+        assertNull(vm.state.value.loadError)
+        assertEquals(complete, vm.state.value.draft)
+    }
+
+    @Test fun `reopening an existing online proposal offline with a phone copy preserves firstSave false on submit`() = runTest {
+        repo.saved["e1"] = complete
+        store.save("robotics-club", "e1", complete.copy(title = "Edited Offline"))
+        repo.loadError = IOException("No connection")
+
+        val vm = newViewModel()
+        vm.start("robotics-club", "e1")
+        assertNull(vm.state.value.loadError)
+        assertEquals("Edited Offline", vm.state.value.draft.title)
+
+        repo.loadError = null
+        vm.submit()
+        advanceUntilIdle()
+
+        assertTrue(vm.state.value.submitted)
+        assertEquals(listOf(false), repo.firstSaves)
+    }
+
+    @Test fun `reopening a phone-only draft offline resolves firstSave true when submitted online`() = runTest {
+        store.save("robotics-club", "p1", complete)
+        repo.loadError = IOException("No connection")
+
+        val vm = newViewModel()
+        vm.start("robotics-club", "p1")
+        assertNull(vm.state.value.loadError)
+
+        repo.loadError = null
+        vm.submit()
+        advanceUntilIdle()
+
+        assertTrue(vm.state.value.submitted)
+        assertEquals(listOf(true), repo.firstSaves)
     }
 }
