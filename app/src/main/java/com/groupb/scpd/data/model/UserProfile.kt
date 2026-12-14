@@ -10,4 +10,4 @@ data class UserProfile(
 )
 
 val UserProfile.isAdmin: Boolean get() = role =="admin"
-val UserProfile.isManager: Boolean get() = managedClubId != null
+val UserProfile.isManager: Boolean get() = !managedClubId.isNullOrBlank()   // a blank club id is not a manager

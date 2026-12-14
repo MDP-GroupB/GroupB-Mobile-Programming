@@ -45,7 +45,10 @@ import com.groupb.scpd.ui.scanner.PrepareScannerScreen
 import com.groupb.scpd.ui.scanner.ScanScreen
 import com.groupb.scpd.ui.signin.SignInScreen
 import com.groupb.scpd.ui.signin.SignInViewModel
+import com.groupb.scpd.ui.team.ClubEventIdsCard
+import com.groupb.scpd.ui.team.ClubEventIdsViewModel
 import com.groupb.scpd.ui.team.EventTeamRoute
+import com.groupb.scpd.ui.team.OfficerClubViewModel
 
 @Composable
 fun AppNavHost(
@@ -120,6 +123,11 @@ fun AppNavHost(
                 val remindersState by homeRemindersViewModel.state.collectAsStateWithLifecycle()
                 LaunchedEffect(profile) { homeRemindersViewModel.refresh() }
 
+                // Area A: president/VP get a view-only Club Events card for their club
+                val officerClubViewModel: OfficerClubViewModel = viewModel(factory = OfficerClubViewModel.Factory)
+                val officerClubId by officerClubViewModel.clubId.collectAsStateWithLifecycle()
+                LaunchedEffect(profile) { officerClubViewModel.start(profile) }
+
                 // The points balance and booking count, reloaded every time Home is shown
                 val summaryViewModel: HomeSummaryViewModel = viewModel(factory = HomeSummaryViewModel.Factory)
                 val summary by summaryViewModel.state.collectAsStateWithLifecycle()
@@ -164,6 +172,7 @@ fun AppNavHost(
                     onScanner = {
                         navController.navigate(Routes.SCANNER_HOME)
                     },
+                    onViewClubEvents = officerClubId?.let { id -> { navController.navigate(Routes.clubViewRoute(id)) } },
                     onNotificationSettings = {
                         navController.navigate(Routes.NOTIFICATION_SETTINGS)
                     },
@@ -261,6 +270,9 @@ fun AppNavHost(
                     }
                 )
             } else {
+                // Reload bookings each time details open (and when coming back from My bookings).
+                LaunchedEffect(event.id) { bookingViewModel.refreshBooked() }
+
                 EventDetailsScreen(
                     event = event,
 
@@ -286,7 +298,9 @@ fun AppNavHost(
                     },
 
                     isBooking = bookingState.isBooking,
-                    bookingMessage = bookingState.bookingMessage
+                    bookingMessage = bookingState.bookingMessage,
+                    isBooked = event.id in bookingState.bookedEventIds,
+                    onMyBookings = dropUnlessResumed { navController.navigate(Routes.MY_BOOKINGS) }
                 )
             }
         }
@@ -340,12 +354,33 @@ fun AppNavHost(
             }
         }
 
+        // Area A: president/VP view their club's proposals, read only (the rules let officers read them)
+        composable(
+            Routes.CLUB_VIEW,
+            arguments = listOf(navArgument("clubId") { type = NavType.StringType }),
+        ) { entry ->
+            ManageEventsRoute(
+                clubId = entry.arguments?.getString("clubId").orEmpty(),
+                onNewProposal = {},
+                onOpenProposal = {},
+                onOpenTeam = {},
+                onBack = dropUnlessResumed { navController.popBackStack() },
+                readOnly = true,
+            )
+        }
+
         composable(Routes.SCANNER_HOME) {
+            // Area A: the club's manager, president and VP see their club's event IDs here
+            val clubEventsViewModel: ClubEventIdsViewModel = viewModel(factory = ClubEventIdsViewModel.Factory)
+            val clubEvents by clubEventsViewModel.events.collectAsStateWithLifecycle()
+            LaunchedEffect(profile) { profile?.let { clubEventsViewModel.start(it) } }
+
             PrepareScannerScreen(
                 onBack = dropUnlessResumed { navController.popBackStack() },
                 onStartScanning = { eventId ->
                     navController.navigate(Routes.scanRoute(eventId))
-                }
+                },
+                clubEvents = { onUse -> ClubEventIdsCard(clubEvents, onUse) },
             )
         }
 

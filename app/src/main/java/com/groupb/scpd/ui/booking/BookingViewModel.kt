@@ -11,7 +11,8 @@ import kotlinx.coroutines.launch
 
 data class BookingUiState(
     val isBooking: Boolean = false,
-    val bookingMessage: String? = null
+    val bookingMessage: String? = null,
+    val bookedEventIds: Set<String> = emptySet()   // events this student has a place on
 )
 
 class BookingViewModel(
@@ -27,6 +28,20 @@ class BookingViewModel(
         )
     }
 
+    /** Reloads the student's bookings so Event details can show "Booked" (also after a cancel in My bookings). */
+    fun refreshBooked() {
+        viewModelScope.launch {
+            try {
+                val ids = repository.myBookings().map { it.id }.toSet()
+                _state.value = _state.value.copy(bookedEventIds = ids)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Keep what we know; the server still blocks a second booking.
+            }
+        }
+    }
+
     fun bookEvent(
         eventId: String,
         studentName: String,
@@ -35,7 +50,7 @@ class BookingViewModel(
         if (_state.value.isBooking) return
 
         viewModelScope.launch {
-            _state.value = BookingUiState(isBooking = true)
+            _state.value = _state.value.copy(isBooking = true, bookingMessage = null)
 
             try {
                 val result = repository.bookEvent(
@@ -72,8 +87,13 @@ class BookingViewModel(
                     }
                 }
 
+                val nowBooked = result.isSuccess ||
+                        result.exceptionOrNull()?.message.orEmpty().contains("already booked", true)
+
                 _state.value = _state.value.copy(
-                    bookingMessage = message
+                    bookingMessage = message,
+                    bookedEventIds = if (nowBooked) _state.value.bookedEventIds + eventId
+                                     else _state.value.bookedEventIds
                 )
 
             } catch (e: CancellationException) {

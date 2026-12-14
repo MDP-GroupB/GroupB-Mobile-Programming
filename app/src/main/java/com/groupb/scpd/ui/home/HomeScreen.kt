@@ -66,6 +66,7 @@ fun HomeScreen(
     onReviewer: () -> Unit = {},
     onManageEvents: () -> Unit,
     onScanner: () -> Unit,
+    onViewClubEvents: (() -> Unit)? = null,   // president/VP: view the club's proposals (null = not an officer)
     onNotificationSettings: () -> Unit = {},
     onSignOut: () -> Unit,
     pendingUploadsBeforeSignOut: Int? = null,
@@ -115,6 +116,9 @@ fun HomeScreen(
                     NavCard(R.drawable.ic_star, "My SCPD Points", "Track your activity points", onPoints)
                     if (profile.isManager) {
                         NavCard(R.drawable.ic_clipboard, "Manage Events", "Create and track proposals", onManageEvents)
+                    }
+                    if (!profile.isManager && onViewClubEvents != null) {
+                        NavCard(R.drawable.ic_clipboard, "Club Events", "View your club's proposals", onViewClubEvents)
                     }
                     if (canScan) {
                         NavCard(R.drawable.ic_scan, "Committee Tools", "Scan attendance passes", onScanner)

@@ -1,6 +1,7 @@
 package com.groupb.scpd.ui.signin
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -49,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -116,20 +118,15 @@ private fun Hero(modifier: Modifier = Modifier) {
         Ring(224, onNavy.copy(alpha = 0.06f), Modifier.align(Alignment.BottomEnd).offset(56.dp, 80.dp))
 
         Column(Modifier.statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
+            // The s-CPD logo (same picture as the launcher icon).
+            Image(
+                painter = painterResource(R.drawable.scpd_logo),
+                contentDescription = "s-CPD logo",
                 modifier = Modifier
-                    .size(64.dp)
-                    .shadow(12.dp, RoundedCornerShape(16.dp))
-                    .background(onNavy, RoundedCornerShape(16.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_shield_check),
-                    contentDescription = null,
-                    modifier = Modifier.size(32.dp),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-            }
+                    .size(80.dp)
+                    .shadow(12.dp, RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(20.dp)),
+            )
             Spacer(Modifier.height(16.dp))
             Text("SCPD Club", style = MaterialTheme.typography.headlineSmall, color = onNavy)
             Text(

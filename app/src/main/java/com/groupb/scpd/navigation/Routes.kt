@@ -8,6 +8,8 @@ object Routes {
     // Area B: My Bookings
     const val MY_BOOKINGS = "my_bookings"
     const val CLUB_HOME = "club_home"           // Area A: Manage events
+    const val CLUB_VIEW = "club_view/{clubId}"  // Area A: president/VP view the club's proposals (read only)
+    fun clubViewRoute(clubId: String) = "club_view/$clubId"
     const val PROPOSAL_FORM = "proposal_form"   // Area A: the event proposal form (C1)
     const val EVENT_TEAM = "event_team/{eventId}"   // Area A: manage an event's team (C3)
     const val NOTIFICATION_SETTINGS = "notification_settings"   // Area A: event reminders (S13)
